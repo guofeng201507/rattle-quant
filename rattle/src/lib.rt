@@ -1,0 +1,50 @@
+#![dialect(Rust)]
+
+// Experimental port of SPEC.md. Uncompiled and unproved.
+// Typed inputs exclude malformed strings and unknown sides.
+pub struct State {
+    pub last: u64,
+    pub cash: u64,
+    pub units: u64,
+}
+
+pub struct Fill {
+    pub seq: u64,
+    pub buy: bool,
+    pub qty: u64,
+    pub gross: u64,
+    pub fee: u64,
+}
+
+// None means rejection. The caller retains its original state.
+pub fn step(s: &State, f: &Fill) -> Option<State> {
+    if s.last == u64::MAX || f.seq != s.last + 1 || f.qty == 0 || f.gross == 0 {
+        return None;
+    }
+    let (cash, units) = if f.buy {
+        if f.gross > s.cash || f.fee > s.cash - f.gross || f.qty > u64::MAX - s.units {
+            return None;
+        }
+        (s.cash - f.gross - f.fee, s.units + f.qty)
+    } else {
+        if f.qty > s.units {
+            return None;
+        }
+        // Net the fee before adding the proceeds to avoid a spurious overflow.
+        let balance = if f.gross >= f.fee {
+            let credit = f.gross - f.fee;
+            if credit > u64::MAX - s.cash {
+                return None;
+            }
+            s.cash + credit
+        } else {
+            let debit = f.fee - f.gross;
+            if debit > s.cash {
+                return None;
+            }
+            s.cash - debit
+        };
+        (balance, s.units - f.qty)
+    };
+    Some(State { last: f.seq, cash, units })
+}
