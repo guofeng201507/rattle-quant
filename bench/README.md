@@ -112,3 +112,15 @@ node stability-checks.mjs
 2. Fault injection: submits a 10-event whole batch covering sequence gap, invalid side, zero quantity, zero gross, insufficient cash, oversell, cost overflow, units overflow, realized overflow and sell cash overflow. The normal run must complete with zero differences against the reference reject lines (harness exit 0); a synthetic corrupted harness output that turns all `reject` lines into `ok` must be detected with 10 differences.
 
 The command prints one JSON summary line, exits 0 only if both checks pass, and takes an optional harness path as `argv[2]`.
+
+## Long-duration soak and resource observation
+
+For a longer resource observation, with the same unproved cost harness built:
+
+```sh
+node soak-checks.mjs --fills 5000000 --repeats 3 --out bench/results/2026-12-22-soak.json
+```
+
+`soak-checks.mjs` generates a deterministic state+fill stream directly to a temporary input file (never held in memory as one string), computes the expected output SHA256 while streaming through the JavaScript `stepCost` oracle, and then runs the compiled Rattle `cost_harness` once per repeat with the input file as stdin and stdout redirected to a temporary output file. Each run is wrapped with GNU `/usr/bin/time -v` to record user+system CPU seconds and maximum resident set size; the output file is hashed in chunks and deleted before the next run. Defaults are 5,000,000 fills, 3 repeats, a 300,000 ms run timeout and a 128 MiB peak-RSS sanity bound. Options: optional positional harness path, `--fills`, `--repeats`, `--out`, `--timeout-ms`.
+
+The recorded run in [results/2026-12-22-soak.json](results/2026-12-22-soak.json) passed: 5,000,000 fills repeated 3 times, 0 failures, failure rate 0. Input digest `95b80bfbf86d2fe757337aac10ae8c206dad8764aff2bc1a961f16760732095e`; expected and all three actual result digests `10e83382a8169df973d7e59044ec218c51bc2f9d394abb438550ed6969fbecc0`; final state `5000000 1000000120000000 0 0 120000000`. Per-run wall time P50 was 6,015.38 ms (min 6,006.29, max 6,041.08), CPU seconds P50 was 6.00 (min 5.99, max 6.02), peak RSS was 401,408 bytes on all three runs (`boundedMemory: true`), and throughput P50 was 831,202 fills/wall-second and 833,333 fills/CPU-second. These resource figures are synthetic and host-specific.

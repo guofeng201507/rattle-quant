@@ -35,6 +35,7 @@ This file separates reproducible reference tests, cross-language comparisons, ma
   - `batch-checks.mjs`: `6ac9dabd47cf09b5d3a690af35ec4c3d51ce31c3fcce86676b5cae6a0de5e3a7`
   - `batch-synthetic.json`: `03fb1bb62a351067f51b771bbb43345e0faf5955577068f1d0b0fee08333bb88`
   - `stability-checks.mjs`: `4856d67a4304bab762b90b23a6b1e3c11abab9e4d72dd23e2416c1d2abd96c94`
+  - `soak-checks.mjs`: `770a916dc5fb0570920033ed8745ae47dcbbc0dd002827192f628cd7727fe90e`
   - `bench/workloads.mjs`: `57b7ab9e9a2b99d4eec897567258592810ea597a2dd6e1befa3f187badd30762`
   - `bench/run-benchmarks.mjs`: `8f1fe62a1fde1fba47266c663d478be6fbceabfe73e0d29ead44f43dfc37eab6`
   - `bench/python/baseline.py`: `9f981443961211ea2a5104b7cfba8b4edeed51dc15c3dc4b8e11d3d34016b8a3`
@@ -43,6 +44,7 @@ This file separates reproducible reference tests, cross-language comparisons, ma
   - `rattle/bench_harness/src/main.rt`: `3834204d2c942c22e281204f8828a9aecc3f9683546cb52ef8d00baf784a9941`
   - `rattle/bench_harness/BUILD.bazel`: `0e5d6121fddfbee687ab0ebb7a441e749ea25ed1db171555ac781741741fbd7e`
   - `bench/results/2026-12-22-synthetic.json`: `c952b3b76a51c18299e4ca6b9e64ba2cff82e9f6f339e188774cd792ef0d5b9f`
+  - `bench/results/2026-12-22-soak.json`: `074203531fcfc5e5a919620d5fa527ec0362c2d068fde00867713ec26e874eab`
   - `rattle/cost/src/lib.rt`: `4613983c6e1b4d2580f122324bc5d228a6b51d506d2a0fd76c87537123665de6`
   - `rattle/cost/specs/Lib.antt`: `b6166f080cbe02172aee5c04729ef10198932ff4dcb3ab21edc1849404553eb3`
   - `rattle/cost/proofs/Lib.antt`: `9d97d56ce767675bdaa6b051916f03219de191ad14565b0d9bc2338cc6b38182`
@@ -174,6 +176,7 @@ This file separates reproducible reference tests, cross-language comparisons, ma
 
 - Measured P50 ratios: Rattle vs optimized Python was 41.398x / 90.991x / 88.802x / 41.866x in the kernel phase and 7.578x / 4.969x / 6.492x / 22.072x in the end-to-end phase for `fills_1m` / `bars_4h_3y` / `bars_1m_3y` / `params_1k`. P95/P99, throughput, CPU seconds, peak RSS and all raw samples are in the result JSON; figures are specific to this host, build modes, synthetic data, thread count and sequential run order, not general throughput claims. The benchmark harness and wire I/O are outside the proof boundary. Status: `passed` for the recorded synthetic single-host run.
 - Long replay stability via `stability-checks.mjs`: 1,000,000 accepted cost fills streamed through the compiled Rattle `cost_harness`, repeated 3 times. Input digest `b6bc323e79181d3425c0eb6b7c5057f6da4bf102e547687312c8a2014f841a16`; expected result digest `eb1e3255bc79b6c1dc71bb4d18be76b9354230708ecc4de0aa306d1818467875` matched all 3 runs, with identical repeated digests; final state `1000000 1000000024000000 0 0 24000000`; 0 failures. Status: `passed` for the synthetic replay.
+- Longer synthetic soak via `soak-checks.mjs` ([result JSON](bench/results/2026-12-22-soak.json)): 5,000,000 accepted cost fills generated and streamed through temporary files into the compiled Rattle `cost_harness`, repeated 3 times on the recorded single host with GNU `/usr/bin/time` resource metrics per run. Input digest `95b80bfbf86d2fe757337aac10ae8c206dad8764aff2bc1a961f16760732095e`; expected and all 3 run result digests `10e83382a8169df973d7e59044ec218c51bc2f9d394abb438550ed6969fbecc0`; final state `5000000 1000000120000000 0 0 120000000`; 3 attempts, 0 failures, failure rate 0. Wall time P50 6,015.38 ms (min 6,006.29, max 6,041.08), CPU seconds P50 6.00 (min 5.99, max 6.02), peak RSS 401,408 bytes on all 3 runs within the 134,217,728-byte sanity bound (`boundedMemory: true`), throughput P50 831,202 fills/wall-second and 833,333 fills/CPU-second; 8 checks. Status: `passed` for the recorded synthetic single-host soak; resource figures are host-specific and the harness and I/O remain outside the proof boundary.
 - Fault injection via `stability-checks.mjs`: 10-event whole batch covering `sequence-gap`, `invalid-side`, `zero-qty`, `zero-gross`, `insufficient-cash`, `oversell`, `cost-overflow`, `units-overflow`, `realized-overflow` and `sell-cash-overflow`. The normal batch matched reference reject lines through the Rattle harness with `differenceCount: 0` and harness exit 0; a synthetic corrupted output turning every `reject` line into `ok` was detected as not passed with 10 differences. 5 checks passed. Status: `passed` for those synthetic fault cases.
 
 ## Not covered
@@ -208,6 +211,7 @@ bazel build //rattle/order:order_ledger --override_module=rattle="$RATTLE"
 bazel build //rattle/order_harness:order_harness --override_module=rattle="$RATTLE"
 node compare-order.mjs
 node stability-checks.mjs
+node soak-checks.mjs --fills 5000000 --repeats 3 --out bench/results/2026-12-22-soak.json
 
 # Synthetic benchmark (requires GNU /usr/bin/time, Python 3 and rustc):
 bazel build //rattle/bench_harness:bench_harness --override_module=rattle="$RATTLE"

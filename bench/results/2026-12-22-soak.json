@@ -1,0 +1,95 @@
+{
+  "status": "passed",
+  "soak": {
+    "fills": 5000000,
+    "repeats": 3,
+    "attempts": 3,
+    "successes": 3,
+    "failures": 0,
+    "failureRate": 0,
+    "inputDigest": "95b80bfbf86d2fe757337aac10ae8c206dad8764aff2bc1a961f16760732095e",
+    "expectedResultDigest": "10e83382a8169df973d7e59044ec218c51bc2f9d394abb438550ed6969fbecc0",
+    "expectedLastState": "5000000 1000000120000000 0 0 120000000",
+    "resultDigests": [
+      "10e83382a8169df973d7e59044ec218c51bc2f9d394abb438550ed6969fbecc0",
+      "10e83382a8169df973d7e59044ec218c51bc2f9d394abb438550ed6969fbecc0",
+      "10e83382a8169df973d7e59044ec218c51bc2f9d394abb438550ed6969fbecc0"
+    ],
+    "allDigestsMatch": true,
+    "failureSamples": [],
+    "resources": [
+      {
+        "run": 0,
+        "status": "passed",
+        "reason": null,
+        "wallNs": 6041077389,
+        "cpuSeconds": 6.02,
+        "peakRssBytes": 401408,
+        "fillsPerWallSecond": 827667,
+        "fillsPerCpuSecond": 830565,
+        "outputDigest": "10e83382a8169df973d7e59044ec218c51bc2f9d394abb438550ed6969fbecc0",
+        "digestMatches": true
+      },
+      {
+        "run": 1,
+        "status": "passed",
+        "reason": null,
+        "wallNs": 6006290548,
+        "cpuSeconds": 5.99,
+        "peakRssBytes": 401408,
+        "fillsPerWallSecond": 832461,
+        "fillsPerCpuSecond": 834725,
+        "outputDigest": "10e83382a8169df973d7e59044ec218c51bc2f9d394abb438550ed6969fbecc0",
+        "digestMatches": true
+      },
+      {
+        "run": 2,
+        "status": "passed",
+        "reason": null,
+        "wallNs": 6015383306,
+        "cpuSeconds": 6,
+        "peakRssBytes": 401408,
+        "fillsPerWallSecond": 831202,
+        "fillsPerCpuSecond": 833333,
+        "outputDigest": "10e83382a8169df973d7e59044ec218c51bc2f9d394abb438550ed6969fbecc0",
+        "digestMatches": true
+      }
+    ],
+    "resourceSummary": {
+      "wallMs": {
+        "n": 3,
+        "min": 6006.290548,
+        "p50": 6015.383306,
+        "max": 6041.077389
+      },
+      "cpuSeconds": {
+        "n": 3,
+        "min": 5.99,
+        "p50": 6,
+        "max": 6.02
+      },
+      "peakRssBytes": {
+        "n": 3,
+        "min": 401408,
+        "p50": 401408,
+        "max": 401408
+      },
+      "fillsPerWallSecond": {
+        "n": 3,
+        "min": 827667,
+        "p50": 831202,
+        "max": 832461
+      },
+      "fillsPerCpuSecond": {
+        "n": 3,
+        "min": 830565,
+        "p50": 833333,
+        "max": 834725
+      },
+      "peakRssLimitBytes": 134217728,
+      "boundedMemory": true
+    },
+    "passed": true
+  },
+  "checks": 8
+}
