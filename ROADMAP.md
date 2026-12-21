@@ -22,7 +22,7 @@ This is an independent, public research project. All committed inputs are synthe
 3. ~~Add a JavaScript reference, synthetic fixtures, small-domain checks and cross-language comparison through an unproved harness.~~ (done; 22 fixtures, 28,800 small-domain cases, 13,856 cross-language comparisons, zero differences).
 4. ~~Prove accepted-sequence properties (accepted-prefix decomposition, sequence increment, first-rejection uniqueness/stability and exact pre-rejection state).~~ (done; 14 AnTT theorems machine-checked in `rattle/cost/proofs/Replay.antt`).
 5. ~~Build the generic whole-batch comparison runner with completeness manifest and manual offline trigger.~~ (done; private read-only exporter and private frozen batches remain outside this repository).
-6. Reproduce the build on a clean second environment, then record timings and remaining trust boundaries.
+6. ~~Reproduce the build in a clean clone with a fresh Bazel output root.~~ (done on the same host; 102 actions, 326.2 s, all comparisons zero differences). A second host remains pending.
 7. Compare private time decision traces (decision totals, entry counts and truncation flags) outside this repository; keep only generic specs and synthetic checks public.
 
 ## Public and private boundary

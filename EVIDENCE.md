@@ -111,7 +111,7 @@ This file separates reproducible reference tests, cross-language comparisons, ma
 
 ## Not covered
 
-- Clean-environment reproduction on a second machine: `incomplete` (only one isolated host has been exercised).
+- Clean-environment reproduction: a fresh local clone with a fresh Bazel output root on the same host completed the full proved build (`//rattle:spot_ledger`, `//rattle/harness:ledger_harness`, `//rattle/cost:cost_ledger`, `//rattle/cost_harness:cost_harness`, `//rattle/time:time_visibility`) in 326.2 s (102 actions) with all Node checks, 7,374 + 13,856 cross-language comparisons and 23 batch checks passing. Status: `passed` for a fresh workspace on the same host; a second host remains `incomplete`.
 - Private read-only exporter and private frozen batch / decision-trace comparison: `incomplete` (kept outside this repository).
 - Performance benchmarks or throughput claims: `unsupported`; no performance numbers are claimed.
 - Real market data, live trading, order matching, fees quoted by an exchange, or strategy profitability: out of scope.
