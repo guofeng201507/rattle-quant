@@ -31,6 +31,9 @@ This file separates reproducible reference tests, cross-language comparisons, ma
   - `cost-ledger.mjs`: `7d8b9b40a76bf8f11736d10d9d70d17f71ba29427369791847cece544980d363`
   - `cost-checks.mjs`: `ead3b8c4bfeae0993ed62e1e64ef37ef2cdb107503fdcf76201219a1fae38527`
   - `compare-cost.mjs`: `bce0827437a973530029be5b64c707d21a9d6c4f479ae2ed053e6f72763fe99e`
+  - `compare-batch.mjs`: `678761b861a5a250977fc89263208d6f37c718256963a0eaf6c95b9bcb575e62`
+  - `batch-checks.mjs`: `7db92657b883555840b390c28e19ca05ee50e43d4bd1ceaf4685e75349122882`
+  - `batch-synthetic.json`: `03fb1bb62a351067f51b771bbb43345e0faf5955577068f1d0b0fee08333bb88`
   - `rattle/cost/src/lib.rt`: `4613983c6e1b4d2580f122324bc5d228a6b51d506d2a0fd76c87537123665de6`
   - `rattle/cost/specs/Lib.antt`: `b6166f080cbe02172aee5c04729ef10198932ff4dcb3ab21edc1849404553eb3`
   - `rattle/cost/proofs/Lib.antt`: `9d97d56ce767675bdaa6b051916f03219de191ad14565b0d9bc2338cc6b38182`
@@ -81,6 +84,12 @@ This file separates reproducible reference tests, cross-language comparisons, ma
   - `first_reject_state`: the state before the first rejection is exactly `Fold s (take k fs)`, with the `k`-th fill rejected there.
 - Status: `passed` for the stated mathematical model over `List LedgerFill`. The theorems do not cover wire decoding, the harness, or that a compiled loop executes one call per fill; those remain outside the machine-checked boundary.
 
+## P0b.4: frozen replay adapter comparison
+
+- Public generic whole-batch runner `compare-batch.mjs`: reads a local normalized batch file with a manifest (`caseCount`, `eventCount`, `eventDigest`), validates the canonical event stream against the reference, sends the whole batch in one call to the isolated `cost_harness` process, checks the manifest and output line count, and reports per-event differences plus a completeness manifest. Remote URLs are rejected, and the CLI requires an explicit manual `--offline` trigger.
+- Synthetic fixture `batch-synthetic.json` has 2 cases / 5 events (accepted cost round trip and two rejections). `batch-checks.mjs` runs 23 checks: zero differences on the valid batch, missing file, truncated JSON, manifest count mismatch, digest mismatch, truncated harness output, non-zero harness exit, remote path rejection, CLI manual-trigger requirement and CLI failure exit codes. Missing or truncated input never reports `complete: true` or passes. Status: `passed` for the public generic runner and synthetic fixture.
+- The private read-only exporter and private frozen batches remain outside this repository and were not run here (`incomplete` for private alignment). The harness and wire parsing remain outside the machine-checked proof boundary.
+
 ## P0c: time visibility
 
 - `visibility.mjs` implements the UTC open-time boundary, fixed-period close cutoff, actual `availableAt` check, gap handling, and weekly schedule. `visibility-checks.mjs` runs 24 synthetic cases covering `1m`, `1h`, `4h`, `1d`, equality at close and availability, cross-day/cross-year, gaps without backfill, weekly bars and weekly driving schedule, delayed availability, malformed inputs, and future-bar injection with a leak detector. Status: `passed` for those synthetic cases.
@@ -103,6 +112,7 @@ This file separates reproducible reference tests, cross-language comparisons, ma
 ## Not covered
 
 - Clean-environment reproduction on a second machine: `incomplete` (only one isolated host has been exercised).
+- Private read-only exporter and private frozen batch / decision-trace comparison: `incomplete` (kept outside this repository).
 - Performance benchmarks or throughput claims: `unsupported`; no performance numbers are claimed.
 - Real market data, live trading, order matching, fees quoted by an exchange, or strategy profitability: out of scope.
 - Adapter correctness, wire decoding, and the upstream Rattle compiler trust boundary: outside the machine-checked theorem.
@@ -122,5 +132,6 @@ node compare.mjs
 bazel build //rattle/cost:cost_ledger --override_module=rattle="$RATTLE"
 bazel build //rattle/cost_harness:cost_harness --override_module=rattle="$RATTLE"
 node compare-cost.mjs
+node batch-checks.mjs
 bazel build //rattle/time:time_visibility --override_module=rattle="$RATTLE"
 ```

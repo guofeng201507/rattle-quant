@@ -10,7 +10,7 @@ This is an independent, public research project. All committed inputs are synthe
 | P0b.1 | Spot ledger step v0.1 | Single-step cash and inventory contract is machine-checked; synthetic comparison shows zero differences on the covered domain | `passed` |
 | P0b.2 | Cost basis and realized P&L v0.2 | Integer fee, rounding, partial-close remainder and flat-reset rules are frozen; single-step contract is machine-checked; synthetic reference and cross-language comparison agree | `passed` |
 | P0b.3 | Replay sequence properties | Accepted-prefix invariants and first-rejection behavior are stated and machine-checked | `passed` |
-| P0b.4 | Frozen replay adapter comparison | A private, read-only exporter feeds a whole normalized batch to an isolated Rattle process; per-event differences and completeness manifest are reported; missing or truncated input is never green; default off and manual offline trigger only | `planned` |
+| P0b.4 | Frozen replay adapter comparison | A private, read-only exporter feeds a whole normalized batch to an isolated Rattle process; per-event differences and completeness manifest are reported; missing or truncated input is never green; default off and manual offline trigger only | `incomplete` (public batch runner `passed`; private exporter pending) |
 | P0c.1 | Time visibility reference | UTC boundary, close and actual availability checks, gaps without backfill, weekly schedules and future-bar leak detection pass synthetic tests | `passed` |
 | P0c.2 | Time visibility proof and private alignment | Selector properties are machine-checked or scope is explicitly marked unsupported; private decision traces are compared, including decision totals, entry counts and truncation flags | `incomplete` (selector proof `passed`; private trace alignment pending) |
 | P1 | Execution accounting expansion | Fees, slippage and order-quantity conservation first; then offline limit, partial fill, cancellation and risk-limit checks | `planned` |
@@ -21,7 +21,7 @@ This is an independent, public research project. All committed inputs are synthe
 2. ~~Extend the mathematical model and the Rattle step, then machine-check acceptance, exact state updates, cost overflow rejection and signed realized P&L bounds.~~ (done; single-step only).
 3. ~~Add a JavaScript reference, synthetic fixtures, small-domain checks and cross-language comparison through an unproved harness.~~ (done; 22 fixtures, 28,800 small-domain cases, 13,856 cross-language comparisons, zero differences).
 4. ~~Prove accepted-sequence properties (accepted-prefix decomposition, sequence increment, first-rejection uniqueness/stability and exact pre-rejection state).~~ (done; 14 AnTT theorems machine-checked in `rattle/cost/proofs/Replay.antt`).
-5. Build the private frozen-replay adapter and batch comparison runner against an independent reference engine; keep the public repository generic and synthetic-only.
+5. ~~Build the generic whole-batch comparison runner with completeness manifest and manual offline trigger.~~ (done; private read-only exporter and private frozen batches remain outside this repository).
 6. Reproduce the build on a clean second environment, then record timings and remaining trust boundaries.
 7. Compare private time decision traces (decision totals, entry counts and truncation flags) outside this repository; keep only generic specs and synthetic checks public.
 

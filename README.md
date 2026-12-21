@@ -34,7 +34,7 @@ Replay stops at the first rejected fill and returns its zero-based index plus th
 
 ## Cost basis and realized P&L
 
-The [v0.2 contract](SPEC_COST.md) adds total cost basis (buy fees included) and signed cumulative realized P&L. A partial close removes `floor(cost * qty / units)` and keeps the remainder in the open position; a full close resets cost to zero. Run `node test.mjs` for the 22 cost fixtures, 28,800 small-domain cases and malformed-input checks, or `node compare-cost.mjs` after building the Rattle harness for 13,856 cross-language comparisons.
+The [v0.2 contract](SPEC_COST.md) adds total cost basis (buy fees included) and signed cumulative realized P&L. A partial close removes `floor(cost * qty / units)` and keeps the remainder in the open position; a full close resets cost to zero. Run `node test.mjs` for the 22 cost fixtures, 28,800 small-domain cases and malformed-input checks, or `node compare-cost.mjs` after building the Rattle harness for 13,856 cross-language comparisons. `node batch-checks.mjs` manually runs the public whole-batch runner and completeness-manifest checks on a synthetic batch; private exporters and traces stay outside the repository.
 
 ## Time visibility
 
@@ -50,9 +50,10 @@ The [time visibility model](SPEC_TIME.md) selects only bars that have closed and
 | Rattle spot ledger | Full proved build passes; 7,374 synthetic step comparisons against the JS reference with zero differences through an unproved harness |
 | Rattle cost ledger | Full proved build passes; 13,856 synthetic step comparisons against the JS reference with zero differences through an unproved harness |
 | Rattle time visibility | Full proved build passes; `boundary` and `is_visible` contracts plus 16 AnTT selector theorems (monotonicity, equality visibility, cutoff equivalence, latest selection and non-visible non-interference) |
+| Whole-batch runner (public) | 23 synthetic checks via `node batch-checks.mjs`: valid batch zero differences through Rattle harness; missing, truncated, manifest-mismatched or truncated-output input never passes; manual `--offline` CLI trigger required |
 | AnTT | Machine-checked single-step `step` contracts for v0.1 and v0.2, 14 replay sequence theorems (accepted-prefix decomposition, sequence increment, first-rejection uniqueness/stability and exact pre-rejection state), and minimal balance contract; a deliberately false postcondition was rejected |
 
-Rattle selector properties are machine-checked; private decision-trace alignment is not complete, and adapters and wire decoding are outside the proof boundary. See [EVIDENCE.md](EVIDENCE.md) for exact scope, hashes, build commands, timings and uncovered items. The model accepts already executed fills for one spot pair. It cannot establish that a fill was realistic, a fee was quoted correctly or a strategy will make money. The time selector does not stop an arbitrary strategy from bypassing its data entry point. Use synthetic inputs for research only. See the upstream [trust assumptions](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
+Rattle selector properties are machine-checked; private decision-trace alignment and the private read-only exporter are not complete, and adapters and wire decoding are outside the proof boundary. See [EVIDENCE.md](EVIDENCE.md) for exact scope, hashes, build commands, timings and uncovered items. The model accepts already executed fills for one spot pair. It cannot establish that a fill was realistic, a fee was quoted correctly or a strategy will make money. The time selector does not stop an arbitrary strategy from bypassing its data entry point. Use synthetic inputs for research only. See the upstream [trust assumptions](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
 
 ## Contribute
 

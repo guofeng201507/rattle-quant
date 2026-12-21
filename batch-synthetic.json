@@ -1,0 +1,101 @@
+{
+  "format": "rattle-quant-batch-v1",
+  "batchId": "synthetic-batch-001",
+  "events": [
+    {
+      "caseId": "cost-round-trip",
+      "index": 0,
+      "state": [
+        "0",
+        "1000",
+        "0",
+        "0",
+        "0"
+      ],
+      "fill": [
+        "1",
+        "BUY",
+        "2",
+        "500",
+        "3"
+      ]
+    },
+    {
+      "caseId": "cost-round-trip",
+      "index": 1,
+      "state": [
+        "1",
+        "497",
+        "2",
+        "503",
+        "0"
+      ],
+      "fill": [
+        "2",
+        "SELL",
+        "1",
+        "350",
+        "2"
+      ]
+    },
+    {
+      "caseId": "cost-round-trip",
+      "index": 2,
+      "state": [
+        "2",
+        "845",
+        "1",
+        "252",
+        "97"
+      ],
+      "fill": [
+        "3",
+        "SELL",
+        "1",
+        "300",
+        "1"
+      ]
+    },
+    {
+      "caseId": "cost-rejections",
+      "index": 0,
+      "state": [
+        "1",
+        "497",
+        "2",
+        "503",
+        "0"
+      ],
+      "fill": [
+        "1",
+        "BUY",
+        "2",
+        "500",
+        "3"
+      ]
+    },
+    {
+      "caseId": "cost-rejections",
+      "index": 1,
+      "state": [
+        "0",
+        "10",
+        "1",
+        "18446744073709551615",
+        "0"
+      ],
+      "fill": [
+        "1",
+        "BUY",
+        "1",
+        "5",
+        "1"
+      ]
+    }
+  ],
+  "manifest": {
+    "caseCount": 2,
+    "eventCount": 5,
+    "eventDigest": "c49ecb0ffebe26f013fc11d2c92d42969e302ca4c8a3811fe4504708b3bbb46b"
+  }
+}
