@@ -1,0 +1,337 @@
+//! Unproved benchmark harness for synthetic cross-language benchmarks.
+//! Usage: bench_harness <workload> <kernel|e2e>
+//! Input lines are read from stdin in both phases; kernel mode parses before
+//! starting its in-process timer.
+
+use cost_ledger::{Fill, State, step};
+use time_visibility::{Bar, boundary, is_visible};
+use std::time::Instant;
+
+const INITIAL_CASH: u64 = 1_000_000_000_000_000;
+const START_SECONDS: u64 = 1_700_006_400;
+const CHECKSUM_MOD: u64 = 1_000_000_007;
+
+#[unconfined]
+fn main() -> u8 {
+    let workload_arg = std::env::args().nth(1).unwrap();
+    let phase_arg = std::env::args().nth(2).unwrap();
+    let workload = workload_arg.as_str();
+    let phase = phase_arg.as_str();
+
+    if workload == "fills_1m" {
+        if phase == "kernel" {
+            let stdin = std::io::stdin();
+            let mut line = String::new();
+            let mut seqs: Vec<u64> = Vec::new();
+            let mut buys: Vec<u8> = Vec::new();
+            let mut qtys: Vec<u64> = Vec::new();
+            let mut grosses: Vec<u64> = Vec::new();
+            let mut fees: Vec<u64> = Vec::new();
+            loop {
+                line = String::new();
+                if stdin.read_line(&mut line).is_err() || line.is_empty() {
+                    break;
+                }
+                let mut fields = line.split_ascii_whitespace();
+                let seq = fields.next().unwrap().parse::<u64>().unwrap();
+                let side = fields.next().unwrap();
+                let qty = fields.next().unwrap().parse::<u64>().unwrap();
+                let gross = fields.next().unwrap().parse::<u64>().unwrap();
+                let fee = fields.next().unwrap().parse::<u64>().unwrap();
+                seqs.push(seq);
+                buys.push(if side == "BUY" { 1 } else { 0 });
+                qtys.push(qty);
+                grosses.push(gross);
+                fees.push(fee);
+            }
+            let n = seqs.len();
+            let mut state =
+                State { last: 0, cash: INITIAL_CASH, units: 0, cost: 0, realized: 0 };
+            let mut rejects: u64 = 0;
+            let mut processed: u64 = 0;
+            let start = Instant::now();
+            let mut i: usize = 0;
+            while i < n {
+                let fill = Fill {
+                    seq: seqs[i],
+                    buy: buys[i] == 1,
+                    qty: qtys[i],
+                    gross: grosses[i],
+                    fee: fees[i],
+                };
+                match step(&state, &fill) {
+                    Some(after) => {
+                        state = after;
+                    }
+                    None => {
+                        rejects += 1;
+                    }
+                }
+                processed += 1;
+                i += 1;
+            }
+            let elapsed = start.elapsed().as_nanos();
+            println!(
+                "ok workload=fills_1m fills={} rejects={} last={} cash={} units={} cost={} realized={}",
+                processed, rejects, state.last, state.cash, state.units, state.cost, state.realized
+            );
+            eprintln!("compute_ns={}", elapsed);
+        } else {
+            let stdin = std::io::stdin();
+            let mut line = String::new();
+            let mut state =
+                State { last: 0, cash: INITIAL_CASH, units: 0, cost: 0, realized: 0 };
+            let mut rejects: u64 = 0;
+            let mut processed: u64 = 0;
+            let start = Instant::now();
+            loop {
+                line = String::new();
+                if stdin.read_line(&mut line).is_err() || line.is_empty() {
+                    break;
+                }
+                let mut fields = line.split_ascii_whitespace();
+                let seq = fields.next().unwrap().parse::<u64>().unwrap();
+                let side = fields.next().unwrap();
+                let qty = fields.next().unwrap().parse::<u64>().unwrap();
+                let gross = fields.next().unwrap().parse::<u64>().unwrap();
+                let fee = fields.next().unwrap().parse::<u64>().unwrap();
+                let fill = Fill { seq, buy: side == "BUY", qty, gross, fee };
+                match step(&state, &fill) {
+                    Some(after) => {
+                        state = after;
+                    }
+                    None => {
+                        rejects += 1;
+                    }
+                }
+                processed += 1;
+            }
+            let elapsed = start.elapsed().as_nanos();
+            println!(
+                "ok workload=fills_1m fills={} rejects={} last={} cash={} units={} cost={} realized={}",
+                processed, rejects, state.last, state.cash, state.units, state.cost, state.realized
+            );
+            eprintln!("compute_ns={}", elapsed);
+        }
+    } else if workload == "bars_4h_3y" || workload == "bars_1m_3y" {
+        let period: u64 = if workload == "bars_4h_3y" { 14400 } else { 60 };
+        let count: u64 = if workload == "bars_4h_3y" { 6570 } else { 1576800 };
+        let boundary_ts = boundary(START_SECONDS + count * period, period, false);
+        if phase == "kernel" {
+            let stdin = std::io::stdin();
+            let mut line = String::new();
+            let mut opens: Vec<u64> = Vec::new();
+            let mut avails: Vec<u64> = Vec::new();
+            loop {
+                line = String::new();
+                if stdin.read_line(&mut line).is_err() || line.is_empty() {
+                    break;
+                }
+                let mut fields = line.split_ascii_whitespace();
+                let open_ts = fields.next().unwrap().parse::<u64>().unwrap();
+                let available = fields.next().unwrap().parse::<u64>().unwrap();
+                opens.push(open_ts);
+                avails.push(available);
+            }
+            let n = opens.len();
+            let mut visible: u64 = 0;
+            let mut latest: u64 = 0;
+            let start = Instant::now();
+            let mut i: usize = 0;
+            while i < n {
+                let open_ts = opens[i];
+                let bar = Bar { opens: open_ts, available: avails[i] };
+                if is_visible(&bar, boundary_ts, period) {
+                    visible += 1;
+                    latest = open_ts;
+                }
+                i += 1;
+            }
+            let elapsed = start.elapsed().as_nanos();
+            println!(
+                "ok workload={} bars={} visible={} boundary={} latest={}",
+                workload,
+                n as u64,
+                visible,
+                boundary_ts,
+                latest
+            );
+            eprintln!("compute_ns={}", elapsed);
+        } else {
+            let stdin = std::io::stdin();
+            let mut line = String::new();
+            let mut visible: u64 = 0;
+            let mut latest: u64 = 0;
+            let mut processed: u64 = 0;
+            let start = Instant::now();
+            loop {
+                line = String::new();
+                if stdin.read_line(&mut line).is_err() || line.is_empty() {
+                    break;
+                }
+                let mut fields = line.split_ascii_whitespace();
+                let open_ts = fields.next().unwrap().parse::<u64>().unwrap();
+                let available = fields.next().unwrap().parse::<u64>().unwrap();
+                let bar = Bar { opens: open_ts, available };
+                if is_visible(&bar, boundary_ts, period) {
+                    visible += 1;
+                    latest = open_ts;
+                }
+                processed += 1;
+            }
+            let elapsed = start.elapsed().as_nanos();
+            println!(
+                "ok workload={} bars={} visible={} boundary={} latest={}",
+                workload, processed, visible, boundary_ts, latest
+            );
+            eprintln!("compute_ns={}", elapsed);
+        }
+    } else if workload == "params_1k" {
+        if phase == "kernel" {
+            let stdin = std::io::stdin();
+            let mut line = String::new();
+            let mut qtys: Vec<u64> = Vec::new();
+            let mut buy_grosses: Vec<u64> = Vec::new();
+            let mut sell_highs: Vec<u64> = Vec::new();
+            let mut sell_lows: Vec<u64> = Vec::new();
+            let mut fees: Vec<u64> = Vec::new();
+            let mut counts: Vec<u64> = Vec::new();
+            loop {
+                line = String::new();
+                if stdin.read_line(&mut line).is_err() || line.is_empty() {
+                    break;
+                }
+                let mut fields = line.split_ascii_whitespace();
+                let _id = fields.next().unwrap();
+                let qty = fields.next().unwrap().parse::<u64>().unwrap();
+                let buy_gross = fields.next().unwrap().parse::<u64>().unwrap();
+                let sell_high = fields.next().unwrap().parse::<u64>().unwrap();
+                let sell_low = fields.next().unwrap().parse::<u64>().unwrap();
+                let fee = fields.next().unwrap().parse::<u64>().unwrap();
+                let count = fields.next().unwrap().parse::<u64>().unwrap();
+                qtys.push(qty);
+                buy_grosses.push(buy_gross);
+                sell_highs.push(sell_high);
+                sell_lows.push(sell_low);
+                fees.push(fee);
+                counts.push(count);
+            }
+            let sets = qtys.len();
+            let mut acc: u64 = 0;
+            let mut total_fills: u64 = 0;
+            let mut rejects: u64 = 0;
+            let start = Instant::now();
+            let mut i: usize = 0;
+            while i < sets {
+                let qty = qtys[i];
+                let buy_gross = buy_grosses[i];
+                let sell_high = sell_highs[i];
+                let sell_low = sell_lows[i];
+                let fee = fees[i];
+                let count = counts[i];
+                let mut state =
+                    State { last: 0, cash: INITIAL_CASH, units: 0, cost: 0, realized: 0 };
+                let mut seq: u64 = 0;
+                let mut j: u64 = 0;
+                while j < count {
+                    let m = j & 3;
+                    seq += 1;
+                    let gross = if m < 2 {
+                        buy_gross
+                    } else if m == 2 {
+                        sell_high
+                    } else {
+                        sell_low
+                    };
+                    let fill = Fill { seq, buy: m < 2, qty, gross, fee };
+                    match step(&state, &fill) {
+                        Some(after) => {
+                            state = after;
+                        }
+                        None => {
+                            rejects += 1;
+                        }
+                    }
+                    total_fills += 1;
+                    j += 1;
+                }
+                let part =
+                    (state.cash % CHECKSUM_MOD + ((state.realized as u64) % CHECKSUM_MOD)
+                        + state.last % CHECKSUM_MOD + state.units % CHECKSUM_MOD
+                        + state.cost % CHECKSUM_MOD) % CHECKSUM_MOD;
+                acc = (acc * 31 + part) % CHECKSUM_MOD;
+                i += 1;
+            }
+            let elapsed = start.elapsed().as_nanos();
+            println!(
+                "ok workload=params_1k sets={} fills={} rejects={} checksum={}",
+                sets, total_fills, rejects, acc
+            );
+            eprintln!("compute_ns={}", elapsed);
+        } else {
+            let stdin = std::io::stdin();
+            let mut line = String::new();
+            let mut acc: u64 = 0;
+            let mut total_fills: u64 = 0;
+            let mut rejects: u64 = 0;
+            let mut sets: u64 = 0;
+            let start = Instant::now();
+            loop {
+                line = String::new();
+                if stdin.read_line(&mut line).is_err() || line.is_empty() {
+                    break;
+                }
+                let mut fields = line.split_ascii_whitespace();
+                let _id = fields.next().unwrap();
+                let qty = fields.next().unwrap().parse::<u64>().unwrap();
+                let buy_gross = fields.next().unwrap().parse::<u64>().unwrap();
+                let sell_high = fields.next().unwrap().parse::<u64>().unwrap();
+                let sell_low = fields.next().unwrap().parse::<u64>().unwrap();
+                let fee = fields.next().unwrap().parse::<u64>().unwrap();
+                let count = fields.next().unwrap().parse::<u64>().unwrap();
+                let mut state =
+                    State { last: 0, cash: INITIAL_CASH, units: 0, cost: 0, realized: 0 };
+                let mut seq: u64 = 0;
+                let mut j: u64 = 0;
+                while j < count {
+                    let m = j & 3;
+                    seq += 1;
+                    let gross = if m < 2 {
+                        buy_gross
+                    } else if m == 2 {
+                        sell_high
+                    } else {
+                        sell_low
+                    };
+                    let fill = Fill { seq, buy: m < 2, qty, gross, fee };
+                    match step(&state, &fill) {
+                        Some(after) => {
+                            state = after;
+                        }
+                        None => {
+                            rejects += 1;
+                        }
+                    }
+                    total_fills += 1;
+                    j += 1;
+                }
+                let part =
+                    (state.cash % CHECKSUM_MOD + ((state.realized as u64) % CHECKSUM_MOD)
+                        + state.last % CHECKSUM_MOD + state.units % CHECKSUM_MOD
+                        + state.cost % CHECKSUM_MOD) % CHECKSUM_MOD;
+                acc = (acc * 31 + part) % CHECKSUM_MOD;
+                sets += 1;
+            }
+            let elapsed = start.elapsed().as_nanos();
+            println!(
+                "ok workload=params_1k sets={} fills={} rejects={} checksum={}",
+                sets, total_fills, rejects, acc
+            );
+            eprintln!("compute_ns={}", elapsed);
+        }
+    } else {
+        eprintln!("unknown workload: {}", workload);
+        return 2;
+    }
+    0
+}

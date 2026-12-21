@@ -105,6 +105,7 @@ export function runBatchComparison({
   executable = "bazel-bin/rattle/cost_harness/cost_harness",
   spawn = spawnSync,
   maxBuffer = 64 * 1024 * 1024,
+  timeoutMs,
 } = {}) {
   const fail = (error, extra = {}) => ({
     passed: false,
@@ -114,6 +115,8 @@ export function runBatchComparison({
     return fail("missing-batch-path");
   if (/^https?:\/\//i.test(batchPath))
     return fail("remote-batch-rejected");
+  if (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs <= 0))
+    return fail("invalid-timeout", {timeoutMs});
 
   let text;
   try {
@@ -133,9 +136,16 @@ export function runBatchComparison({
   }
 
   const {batch, events, input, declared, actual} = parsed;
-  const run = spawn(executable, [], {input, encoding: "utf8", maxBuffer});
-  if (run.error)
-    return fail("harness-error", {declared, actual, detail: run.error.message});
+  const spawnOptions = {input, encoding: "utf8", maxBuffer};
+  if (timeoutMs !== undefined) spawnOptions.timeout = timeoutMs;
+  const run = spawn(executable, [], spawnOptions);
+  if (run.error) {
+    if (run.error.code === "ETIMEDOUT" || timeoutMs !== undefined && run.error.message?.includes("ETIMEDOUT"))
+      return fail("harness-timeout", {declared, actual, timeoutMs, detail: run.error.message});
+    return fail("harness-error", {declared, actual, detail: run.error.message, code: run.error.code});
+  }
+  if (run.signal)
+    return fail("harness-signal", {declared, actual, signal: run.signal, harness: {status: run.status ?? null, signal: run.signal}});
 
   const stdout = run.stdout ?? "";
   const stderr = (run.stderr ?? "").trim();
@@ -174,6 +184,7 @@ export function runBatchComparison({
       actual,
       harness: {
         status: run.status,
+        signal: run.signal ?? null,
         outputLines: lines.length,
         stderr,
       },
@@ -184,12 +195,17 @@ export function runBatchComparison({
 }
 
 function parseArgs(argv) {
-  const options = {offline: false, batch: undefined, harness: undefined};
+  const options = {offline: false, batch: undefined, harness: undefined, timeoutMs: undefined};
   for (let i = 0; i < argv.length; ++i) {
     const arg = argv[i];
     if (arg === "--offline") options.offline = true;
     else if (arg === "--batch") options.batch = argv[++i];
     else if (arg === "--harness") options.harness = argv[++i];
+    else if (arg === "--timeout-ms") {
+      options.timeoutMs = Number(argv[++i]);
+      if (!Number.isInteger(options.timeoutMs) || options.timeoutMs <= 0)
+        throw new Error("--timeout-ms must be a positive integer");
+    }
     else throw new Error(`unknown argument: ${arg}`);
   }
   return options;
@@ -204,12 +220,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(2);
   }
   if (!options.offline || !options.batch) {
-    console.error("manual offline trigger required: node compare-batch.mjs --offline --batch <path> [--harness <path>]");
+    console.error("manual offline trigger required: node compare-batch.mjs --offline --batch <path> [--harness <path>] [--timeout-ms <ms>]");
     process.exit(2);
   }
   const result = runBatchComparison({
     batchPath: options.batch,
     executable: options.harness,
+    timeoutMs: options.timeoutMs,
   });
   console.log(JSON.stringify(result.manifest));
   process.exit(result.passed ? 0 : 1);

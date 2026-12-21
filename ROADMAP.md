@@ -14,6 +14,7 @@ This is an independent, public research project. All committed inputs are synthe
 | P0c.1 | Time visibility reference | UTC boundary, close and actual availability checks, gaps without backfill, weekly schedules and future-bar leak detection pass synthetic tests | `passed` |
 | P0c.2 | Time visibility proof and private alignment | Selector properties are machine-checked or scope is explicitly marked unsupported; private decision traces are compared, including decision totals, entry counts and truncation flags | `passed` (selector proof and controlled synthetic downstream trace-alignment check; private production traces stay outside this repository) |
 | P1 | Execution accounting expansion | Fees, slippage and order-quantity conservation first; then offline limit, partial fill, cancellation and risk-limit checks | `passed` (offline execution v0.1 and order lifecycle v0.1; single-order scope only) |
+| P1.1 | Synthetic benchmark, replay stability and fault injection | Same-host, same-build-mode, same-data, single-thread comparison of Python baseline/optimized, Rust and Rattle on million fills, three years of 4h/1m bars and 1000 parameter sets; report kernel vs end-to-end I/O, P50/P95/P99, CPU seconds, peak memory and failure rate; repeat long replay and inject faults | `passed` (recorded single-host synthetic run in `bench/results/2026-12-22-synthetic.json`, 672 attempts / 0 failures; 1,000,000-fill replay x3 identical digests; 10 fault cases detected; general performance claims outside recorded environment remain `unsupported`) |
 
 ## Near-term plan
 
@@ -27,6 +28,8 @@ This is an independent, public research project. All committed inputs are synthe
 8. ~~Freeze execution accounting v0.1 in [SPEC_EXEC.md](SPEC_EXEC.md) with order-quantity conservation, fee accumulation and reference-price slippage; add the JavaScript reference, 17 fixtures, 13,824 small-domain checks, 72 malformed-input checks, the Rattle step contract, 3 AnTT conservation theorems and 13,841 cross-language comparisons.~~ (done; zero differences).
 9. ~~Freeze offline order lifecycle v0.1 in [SPEC_ORDER.md](SPEC_ORDER.md) with limit-price checks, partial fills, cancellation and a per-order maximum gross notional; add the JavaScript reference, 21 fill and 7 cancellation fixtures, 62,208 fill and 36 cancellation small-domain cases, 95 malformed-input checks, Rattle `step` and `cancel` contracts, 6 AnTT conservation theorems and 62,272 cross-language comparisons.~~ (done; zero differences).
 10. ~~Prove order fill replay sequence properties: accepted-prefix decomposition, index lookup, cumulative filled/risk/monotonicity invariants, first-rejection uniqueness and suffix stability, and exact pre-rejection state.~~ (done; 16 AnTT theorems in `rattle/order/proofs/Replay.antt`).
+11. ~~Build the deterministic synthetic benchmark runner for Python baseline/optimized, Rust and Rattle on million fills, three-year 4h/1m bars and 1000 parameter sets; measure kernel vs end-to-end I/O separately with P50/P95/P99, throughput, CPU seconds, peak memory, failure rate and oracle verification; record environment and raw samples.~~ (done; single-host single-thread run `passed`, 672 attempts, 0 failures, recorded in `bench/results/2026-12-22-synthetic.json`, methodology in `bench/README.md`).
+12. ~~Add long-duration replay stability and fault-injection checks for the compiled Rattle cost harness.~~ (done; 1,000,000 synthetic fills repeated 3 times with identical SHA256 output digests; 10 fault-injection cases matched reference rejections and corrupted output detected).
 
 ## Public and private boundary
 
@@ -39,4 +42,4 @@ This is an independent, public research project. All committed inputs are synthe
 
 - Proving that a fill is realistic, that an exchange fee is correct, or that a strategy is profitable.
 - Live trading, order matching, credentials or production-state mutation.
-- Claiming performance numbers before the benchmark procedure is run on identical hardware, build mode, data and thread count.
+- Claiming performance numbers without a measured run on the recorded hardware, build mode, synthetic data and thread count.

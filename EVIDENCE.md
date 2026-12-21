@@ -31,9 +31,18 @@ This file separates reproducible reference tests, cross-language comparisons, ma
   - `cost-ledger.mjs`: `7d8b9b40a76bf8f11736d10d9d70d17f71ba29427369791847cece544980d363`
   - `cost-checks.mjs`: `ead3b8c4bfeae0993ed62e1e64ef37ef2cdb107503fdcf76201219a1fae38527`
   - `compare-cost.mjs`: `bce0827437a973530029be5b64c707d21a9d6c4f479ae2ed053e6f72763fe99e`
-  - `compare-batch.mjs`: `678761b861a5a250977fc89263208d6f37c718256963a0eaf6c95b9bcb575e62`
-  - `batch-checks.mjs`: `7db92657b883555840b390c28e19ca05ee50e43d4bd1ceaf4685e75349122882`
+  - `compare-batch.mjs`: `5414f7a6d415819a592c4a4fe0f8d449c53a9df836a1d6bdff67646e2bc697c5`
+  - `batch-checks.mjs`: `6ac9dabd47cf09b5d3a690af35ec4c3d51ce31c3fcce86676b5cae6a0de5e3a7`
   - `batch-synthetic.json`: `03fb1bb62a351067f51b771bbb43345e0faf5955577068f1d0b0fee08333bb88`
+  - `stability-checks.mjs`: `4856d67a4304bab762b90b23a6b1e3c11abab9e4d72dd23e2416c1d2abd96c94`
+  - `bench/workloads.mjs`: `57b7ab9e9a2b99d4eec897567258592810ea597a2dd6e1befa3f187badd30762`
+  - `bench/run-benchmarks.mjs`: `8f1fe62a1fde1fba47266c663d478be6fbceabfe73e0d29ead44f43dfc37eab6`
+  - `bench/python/baseline.py`: `9f981443961211ea2a5104b7cfba8b4edeed51dc15c3dc4b8e11d3d34016b8a3`
+  - `bench/python/optimized.py`: `14ac7b3045e1274260d3b8022a0138329196bdc8e18e9da35083c58c9770cbf6`
+  - `bench/rust/bench.rs`: `e961c325b97d7fad128f832eef3f5e88b5025abe7f4e8ee3ad97240b3d26d143`
+  - `rattle/bench_harness/src/main.rt`: `3834204d2c942c22e281204f8828a9aecc3f9683546cb52ef8d00baf784a9941`
+  - `rattle/bench_harness/BUILD.bazel`: `0e5d6121fddfbee687ab0ebb7a441e749ea25ed1db171555ac781741741fbd7e`
+  - `bench/results/2026-12-22-synthetic.json`: `c952b3b76a51c18299e4ca6b9e64ba2cff82e9f6f339e188774cd792ef0d5b9f`
   - `rattle/cost/src/lib.rt`: `4613983c6e1b4d2580f122324bc5d228a6b51d506d2a0fd76c87537123665de6`
   - `rattle/cost/specs/Lib.antt`: `b6166f080cbe02172aee5c04729ef10198932ff4dcb3ab21edc1849404553eb3`
   - `rattle/cost/proofs/Lib.antt`: `9d97d56ce767675bdaa6b051916f03219de191ad14565b0d9bc2338cc6b38182`
@@ -109,7 +118,7 @@ This file separates reproducible reference tests, cross-language comparisons, ma
 ## P0b.4: frozen replay adapter comparison
 
 - Public generic whole-batch runner `compare-batch.mjs`: reads a local normalized batch file with a manifest (`caseCount`, `eventCount`, `eventDigest`), validates the canonical event stream against the reference, sends the whole batch in one call to the isolated `cost_harness` process, checks the manifest and output line count, and reports per-event differences plus a completeness manifest. Remote URLs are rejected, and the CLI requires an explicit manual `--offline` trigger.
-- Synthetic fixture `batch-synthetic.json` has 2 cases / 5 events (accepted cost round trip and two rejections). `batch-checks.mjs` runs 23 checks: zero differences on the valid batch, missing file, truncated JSON, manifest count mismatch, digest mismatch, truncated harness output, non-zero harness exit, remote path rejection, CLI manual-trigger requirement and CLI failure exit codes. Missing or truncated input never reports `complete: true` or passes. Status: `passed` for the public generic runner and synthetic fixture.
+- Synthetic fixture `batch-synthetic.json` has 2 cases / 5 events (accepted cost round trip and two rejections). `batch-checks.mjs` runs 33 checks: zero differences on the valid batch, missing file, truncated JSON, manifest count mismatch, digest mismatch, truncated harness output, wrong result line, non-zero harness exit, missing executable, signal crash, simulated and real process timeout, invalid timeout argument, malformed event, remote path rejection, CLI manual-trigger requirement and CLI failure/timeout exit codes. Missing or truncated input never reports `complete: true` or passes. Status: `passed` for the public generic runner and synthetic fixture.
 - Controlled downstream read-only adapter check (kept outside this repository): on a synthetic local backtest result with 2 accepted fills, an offline exporter produced one normalized batch with manifest `caseCount: 1`, `eventCount: 2`, `eventDigest: 5ef68fd47b3fb759b52dad6b4966b09be45e86ad9e8419f5d5ca8650bff720de` and fed the whole batch to `compare-batch.mjs --offline` against the isolated Rattle `cost_harness`. Result: `complete: true`, `inputComplete: true`, `outputComplete: true`, `differenceCount: 0`, harness exit 0. Missing, compacted, truncated, empty and non-exact-quantized inputs are rejected as incomplete; remote paths and calls without `--offline` are rejected. 7 synthetic adapter unit tests passed. Status: `passed` for the controlled synthetic adapter check; private production batches, adapter implementation and internal logs remain outside this repository. The harness and wire parsing remain outside the machine-checked proof boundary.
 
 ## P0c: time visibility
@@ -150,11 +159,28 @@ This file separates reproducible reference tests, cross-language comparisons, ma
 - Cross-language comparison: `compare-order.mjs` fed 21 fill fixtures, 7 cancellation fixtures, 62,208 fill small-domain cases and 36 cancellation domain cases (62,272 comparisons) through the compiled Rattle `step` and `cancel` via the unproved `order_harness`, comparing acceptance and all ten state fields with `order-ledger.mjs`. Result: 0 differences, `firstDiff: null`, input digest `891bbf07d27385da2f43befb5f9902bcce3c90a2f389d6d12f66b00b6022341e`. Status: `passed` for those synthetic inputs.
 - As in earlier crates, parsing/serialization, the harness and wire decoding are outside the proof boundary; an unknown side is rejected by the harness before conversion. Slippage is defined in the model and checked by the reference but has no dedicated AnTT theorem here. `maxNotional` is a per-order gross notional cap only; amendments, multiple orders, position/account risk and settlement are not modeled.
 
+## P1.1: synthetic benchmark, long replay stability and fault injection
+
+- Public benchmark protocol and detailed tables are in [bench/README.md](bench/README.md); the full recorded environment, input digests, protocol, latencies, throughput, CPU seconds, peak RSS, failure counts and raw samples are in [bench/results/2026-12-22-synthetic.json](bench/results/2026-12-22-synthetic.json). All workloads are deterministic synthetic inputs; no real market data or private implementation is involved.
+- Recorded host and build modes: x86_64 Linux `7.0.0-48-generic`, AMD Ryzen 7 7730U with Radeon Graphics (16 logical CPUs), 26.8 GiB RAM, Node `v24.21.0`, Python `3.14.4`, `rustc 1.99.0-nightly (d453bdd8f 2026-08-14)`, Bazel `9.3.1`, Rattle revision `3237c1496bb7566637d2bacf51c67d8c984d4e56`. Four single-threaded implementations (Python baseline, optimized Python, Rust `-O`, unproved Rattle harness over the proved cost ledger and time visibility functions built with `proved=False, o3=True, whole_program=True`) ran sequentially on the same generated files; every output line was verified against the JavaScript oracle. Workloads: `fills_1m` (1,000,000 fill steps), `bars_4h_3y` (6,570 bars), `bars_1m_3y` (1,578,000 bars), `params_1k` (1,000 parameter sets x 1,000 fills = 1,000,000 fill steps). Protocol: 1 verified warmup + 20 measured repeats per implementation/workload/phase; nearest-rank percentiles; warmups counted as attempts but excluded from percentiles; kernel primary latency is an in-process monotonic timer around the hot loop with parsing before the timer; end-to-end primary latency is external wall time from spawn through exit including stdin parsing and result output; CPU seconds and peak memory come from GNU `/usr/bin/time -v`.
+- Result: `passed`, 672 attempts, 0 failures, failure rate 0. P50 latencies in milliseconds (kernel / end-to-end):
+
+| Workload | Python baseline | Optimized Python | Rust | Rattle |
+| --- | ---: | ---: | ---: | ---: |
+| `fills_1m` | 356.723 / 728.695 | 112.429 / 439.796 | 3.030 / 72.067 | 2.716 / 58.039 |
+| `bars_4h_3y` | 0.509 / 18.085 | 0.403 / 17.480 | 0.003 / 4.118 | 0.004 / 3.518 |
+| `bars_1m_3y` | 129.341 / 568.412 | 100.817 / 471.682 | 1.312 / 107.282 | 1.135 / 72.659 |
+| `params_1k` | 380.009 / 400.603 | 115.361 / 133.813 | 2.791 / 6.654 | 2.755 / 6.063 |
+
+- Measured P50 ratios: Rattle vs optimized Python was 41.398x / 90.991x / 88.802x / 41.866x in the kernel phase and 7.578x / 4.969x / 6.492x / 22.072x in the end-to-end phase for `fills_1m` / `bars_4h_3y` / `bars_1m_3y` / `params_1k`. P95/P99, throughput, CPU seconds, peak RSS and all raw samples are in the result JSON; figures are specific to this host, build modes, synthetic data, thread count and sequential run order, not general throughput claims. The benchmark harness and wire I/O are outside the proof boundary. Status: `passed` for the recorded synthetic single-host run.
+- Long replay stability via `stability-checks.mjs`: 1,000,000 accepted cost fills streamed through the compiled Rattle `cost_harness`, repeated 3 times. Input digest `b6bc323e79181d3425c0eb6b7c5057f6da4bf102e547687312c8a2014f841a16`; expected result digest `eb1e3255bc79b6c1dc71bb4d18be76b9354230708ecc4de0aa306d1818467875` matched all 3 runs, with identical repeated digests; final state `1000000 1000000024000000 0 0 24000000`; 0 failures. Status: `passed` for the synthetic replay.
+- Fault injection via `stability-checks.mjs`: 10-event whole batch covering `sequence-gap`, `invalid-side`, `zero-qty`, `zero-gross`, `insufficient-cash`, `oversell`, `cost-overflow`, `units-overflow`, `realized-overflow` and `sell-cash-overflow`. The normal batch matched reference reject lines through the Rattle harness with `differenceCount: 0` and harness exit 0; a synthetic corrupted output turning every `reject` line into `ok` was detected as not passed with 10 differences. 5 checks passed. Status: `passed` for those synthetic fault cases.
+
 ## Not covered
 
-- Clean-environment reproduction: a fresh local clone with a fresh Bazel output root on the original host completed the full proved build (`//rattle:spot_ledger`, `//rattle/harness:ledger_harness`, `//rattle/cost:cost_ledger`, `//rattle/cost_harness:cost_harness`, `//rattle/time:time_visibility`, `//rattle/exec:exec_ledger`, `//rattle/exec_harness:exec_harness`, `//rattle/order:order_ledger`, `//rattle/order_harness:order_harness`) in 362.5 s (134 actions) with all Node checks, 7,374 + 13,856 + 13,841 + 62,272 cross-language comparisons and 23 batch checks passing. A second, independent x86_64 Linux host (Ubuntu 26.04.1, AMD Ryzen 5 7640HS, 12 threads, 18 GiB RAM, Node v24.21.0, Bazel 9.3.1, matching compiler SHA256) built the same nine targets at commit `30c7c32` from a fresh clone and fresh Bazel output root in 359 s wall (first proved target 346.7 s; remaining eight targets at most 3.1 s each) and passed all Node checks with zero differences, `firstDiff: null`, and matching input digests (`ff35a06e…`, `2973dba5…`, `e88f8062…`, `891bbf07…`). Status: `passed` on two x86_64 Linux hosts.
+- Clean-environment reproduction: a fresh local clone with a fresh Bazel output root on the original host completed the full proved build (`//rattle:spot_ledger`, `//rattle/harness:ledger_harness`, `//rattle/cost:cost_ledger`, `//rattle/cost_harness:cost_harness`, `//rattle/time:time_visibility`, `//rattle/exec:exec_ledger`, `//rattle/exec_harness:exec_harness`, `//rattle/order:order_ledger`, `//rattle/order_harness:order_harness`) in 362.5 s (134 actions) with all Node checks, 7,374 + 13,856 + 13,841 + 62,272 cross-language comparisons and the 23 batch checks then present passing. A second, independent x86_64 Linux host (Ubuntu 26.04.1, AMD Ryzen 5 7640HS, 12 threads, 18 GiB RAM, Node v24.21.0, Bazel 9.3.1, matching compiler SHA256) built the same nine targets at commit `30c7c32` from a fresh clone and fresh Bazel output root in 359 s wall (first proved target 346.7 s; remaining eight targets at most 3.1 s each) and passed all Node checks with zero differences, `firstDiff: null`, and matching input digests (`ff35a06e…`, `2973dba5…`, `e88f8062…`, `891bbf07…`). Status: `passed` on two x86_64 Linux hosts. The expanded 33-check batch suite, synthetic benchmark and stability/fault checks were run on the original host and recorded above; the benchmark harness target is unproved and not part of the proved-target clean build.
 - Private production batches and decision traces: not committed; controlled synthetic adapter results are reported under P0b.4 and P0c.2, and adapter implementations, internal logs and real data stay outside this repository.
-- Performance benchmarks or throughput claims: `unsupported`; no performance numbers are claimed.
+- Synthetic same-host benchmark: `passed` only for the recorded 2026-12-22 single-host, single-thread synthetic run in `bench/results/2026-12-22-synthetic.json`. Generalization to other hardware, build modes, real market data, network I/O, multi-threading or production workloads is `unsupported`; no unmeasured figures are claimed.
 - Real market data, live trading, order matching, fees quoted by an exchange, or strategy profitability: out of scope.
 - Adapter correctness, wire decoding, and the upstream Rattle compiler trust boundary: outside the machine-checked theorem.
 
@@ -181,4 +207,11 @@ node compare-exec.mjs
 bazel build //rattle/order:order_ledger --override_module=rattle="$RATTLE"
 bazel build //rattle/order_harness:order_harness --override_module=rattle="$RATTLE"
 node compare-order.mjs
+node stability-checks.mjs
+
+# Synthetic benchmark (requires GNU /usr/bin/time, Python 3 and rustc):
+bazel build //rattle/bench_harness:bench_harness --override_module=rattle="$RATTLE"
+mkdir -p bench-out/bin
+rustc -O -C debuginfo=0 bench/rust/bench.rs -o bench-out/bin/rust_bench
+node bench/run-benchmarks.mjs --repeats 20 --warmups 1 --out bench/results/2026-12-22-synthetic.json
 ```
