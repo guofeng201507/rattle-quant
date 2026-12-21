@@ -1,0 +1,38 @@
+# Roadmap
+
+This is an independent, public research project. All committed inputs are synthetic; real market data, internal implementations, credentials and production state are out of scope. Status labels follow [EVIDENCE.md](EVIDENCE.md): `passed`, `failed`, `incomplete`, `unsupported`, `error`.
+
+## Milestones
+
+| Milestone | Scope | Acceptance | Status |
+| --- | --- | --- | --- |
+| P0a | Pin the toolchain and make proofs reproducible | Pinned Rattle revision and Bazel build; official example runs; minimal balance contract is machine-checked; a false postcondition is rejected | `passed` |
+| P0b.1 | Spot ledger step v0.1 | Single-step cash and inventory contract is machine-checked; synthetic comparison shows zero differences on the covered domain | `passed` |
+| P0b.2 | Cost basis and realized P&L v0.2 | Integer fee, rounding, partial-close remainder and flat-reset rules are frozen; single-step contract is machine-checked; synthetic reference and cross-language comparison agree | `passed` |
+| P0b.3 | Replay sequence properties | Accepted-prefix invariants and first-rejection behavior are stated and machine-checked | `planned` |
+| P0b.4 | Frozen replay adapter comparison | A private, read-only exporter feeds a whole normalized batch to an isolated Rattle process; per-event differences and completeness manifest are reported; missing or truncated input is never green; default off and manual offline trigger only | `planned` |
+| P0c.1 | Time visibility reference | UTC boundary, close and actual availability checks, gaps without backfill, weekly schedules and future-bar leak detection pass synthetic tests | `passed` |
+| P0c.2 | Time visibility proof and private alignment | Selector properties are machine-checked or scope is explicitly marked unsupported; private decision traces are compared, including decision totals, entry counts and truncation flags | `planned` |
+| P1 | Execution accounting expansion | Fees, slippage and order-quantity conservation first; then offline limit, partial fill, cancellation and risk-limit checks | `planned` |
+
+## Near-term plan
+
+1. ~~Freeze the v0.2 cost and realized P&L contract in [SPEC_COST.md](SPEC_COST.md)~~ (done; see EVIDENCE.md for scope).
+2. ~~Extend the mathematical model and the Rattle step, then machine-check acceptance, exact state updates, cost overflow rejection and signed realized P&L bounds.~~ (done; single-step only).
+3. ~~Add a JavaScript reference, synthetic fixtures, small-domain checks and cross-language comparison through an unproved harness.~~ (done; 22 fixtures, 28,800 small-domain cases, 13,856 cross-language comparisons, zero differences).
+4. Prove accepted-sequence properties next, especially state conservation and first-rejection behavior.
+5. Build the private frozen-replay adapter and batch comparison runner against an independent reference engine; keep the public repository generic and synthetic-only.
+6. Reproduce the build on a clean second environment, then record timings and remaining trust boundaries.
+
+## Public and private boundary
+
+- This repository keeps generic specs, synthetic vectors, reference algorithms, Rattle/AnTT sources, check scripts and reproducible benchmarks.
+- A downstream private adapter may export frozen research batches and compare results, but its implementation, internal logs, real data and private paths stay outside this repository.
+- Any adapter, wire parser, isolation layer or compiler itself is outside the machine-checked theorem unless separately stated.
+- No step may alter live risk controls, matching, order routing or account state.
+
+## Non-goals
+
+- Proving that a fill is realistic, that an exchange fee is correct, or that a strategy is profitable.
+- Live trading, order matching, credentials or production-state mutation.
+- Claiming performance numbers before the benchmark procedure is run on identical hardware, build mode, data and thread count.

@@ -1,0 +1,111 @@
+//! Experimental port of SPEC_COST.md (spot ledger v0.2):
+//! cash, inventory, total cost basis and signed realized P&L.
+
+use core::marker::Model;
+
+#[derive(Drop)]
+#[total]
+pub struct State {
+    pub last: u64,
+    pub cash: u64,
+    pub units: u64,
+    pub cost: u64,
+    pub realized: i128,
+}
+
+impl Model for State {
+    ghost Value = { specs.LedgerState };
+    ghost State = {
+        λ last cash units cost realized. record {
+            last = last; cash = cash; units = units; cost = cost; realized = realized;
+        }
+    };
+}
+
+#[derive(Drop)]
+#[total]
+pub struct Fill {
+    pub seq: u64,
+    pub buy: bool,
+    pub qty: u64,
+    pub gross: u64,
+    pub fee: u64,
+}
+
+impl Model for Fill {
+    ghost Value = { specs.LedgerFill };
+    ghost Fill = {
+        λ seq buy qty gross fee. record {
+            seq = seq; buy = buy; qty = qty; gross = gross; fee = fee;
+        }
+    };
+}
+
+// None means rejection. On rejection the caller keeps its original state.
+#[total]
+pub fn step(s: &State, f: &Fill) -> Option<State>
+    ensures { specs.SomeIf result (specs.Accepted s.now f.now) (specs.after s.now f.now) }
+{
+    let last = s.last;
+    let seq = f.seq;
+    if last == u64::MAX {
+        return None;
+    }
+    if seq != last + 1 {
+        return None;
+    }
+    if f.qty == 0 {
+        return None;
+    }
+    if f.gross == 0 {
+        return None;
+    }
+    if f.buy {
+        if f.gross > s.cash {
+            return None;
+        }
+        let after_gross = s.cash - f.gross;
+        if f.fee > after_gross {
+            return None;
+        }
+        let cash = after_gross - f.fee;
+        if f.qty > u64::MAX - s.units {
+            return None;
+        }
+        let units = s.units + f.qty;
+        let Some(with_gross) = s.cost.checked_add(f.gross) else { return None };
+        let Some(cost) = with_gross.checked_add(f.fee) else { return None };
+        Some(State { last: seq, cash, units, cost, realized: s.realized })
+    } else {
+        if f.qty > s.units {
+            return None;
+        }
+        let units = s.units - f.qty;
+        // Net the fee first so a large credit cannot overflow before the fee is taken.
+        let cash = if f.gross >= f.fee {
+            let credit = f.gross - f.fee;
+            if credit > u64::MAX - s.cash {
+                return None;
+            }
+            s.cash + credit
+        } else {
+            let debit = f.fee - f.gross;
+            if debit > s.cash {
+                return None;
+            }
+            s.cash - debit
+        };
+        let removed = if f.qty == s.units {
+            s.cost
+        } else {
+            let numerator = (s.cost as u128) * (f.qty as u128);
+            let removed128 = numerator / (s.units as u128);
+            removed128 as u64
+        };
+        let cost = s.cost - removed;
+        let net = (f.gross as i128) - (f.fee as i128);
+        let gain = net - (removed as i128);
+        let Some(realized) = s.realized.checked_add(gain) else { return None };
+        Some(State { last: seq, cash, units, cost, realized })
+    }
+}

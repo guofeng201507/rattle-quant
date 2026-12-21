@@ -26,6 +26,15 @@ This file separates reproducible reference tests, cross-language comparisons, ma
   - `rattle/proofs/Lib.antt`: `24e82b583806c68ea74ac941ecfc520565b0177c4fa8bf7edc2d8073eaa7659f`
   - `rattle/balance/src/lib.rt`: `21550856da16508d2d176036069f8701ccfd3dd025c7b6f6ca23e9a04e767fd8`
   - `rattle/harness/src/main.rt`: `e768c3799a57ba283aad76f0e11a33b03866784125935962f27220d44d4f183f`
+  - `SPEC_COST.md`: `984f6c659e12c3f70e10bc4ba8cc07d64cf933779525089dafb4b96692a14622`
+  - `vectors-cost.json`: `a702798fcf220aed5b067b0326dd8053c4bbe1efcc64e4550406073633d947c9`
+  - `cost-ledger.mjs`: `7d8b9b40a76bf8f11736d10d9d70d17f71ba29427369791847cece544980d363`
+  - `cost-checks.mjs`: `ead3b8c4bfeae0993ed62e1e64ef37ef2cdb107503fdcf76201219a1fae38527`
+  - `compare-cost.mjs`: `bce0827437a973530029be5b64c707d21a9d6c4f479ae2ed053e6f72763fe99e`
+  - `rattle/cost/src/lib.rt`: `4613983c6e1b4d2580f122324bc5d228a6b51d506d2a0fd76c87537123665de6`
+  - `rattle/cost/specs/Lib.antt`: `1e2cca9ad1cfc442464e2a2f5f11415444735a820ac85e136140a660c48b8c58`
+  - `rattle/cost/proofs/Lib.antt`: `24e82b583806c68ea74ac941ecfc520565b0177c4fa8bf7edc2d8073eaa7659f`
+  - `rattle/cost_harness/src/main.rt`: `010d4d5606e9a3bc5eb3d7f71c777fa1f4e820ba4ceb752e48aa8ae77776c6a6`
 
 ## P0a: toolchain and negative control
 
@@ -40,7 +49,16 @@ This file separates reproducible reference tests, cross-language comparisons, ma
 - Cross-language comparison: `compare.mjs` fed 15 fixtures, 7,350 small-domain cases, and 9 boundary cases (7,374 step calls) through the compiled Rattle `step` via the unproved `ledger_harness`, and compared acceptance plus every state field with `ledger.mjs`. Result: 0 differences, `firstDiff: null`, input digest `ff35a06e459bf9701eb8a3c2525eb1ce21e07ccb2f8533ef01a1eb2d55bde3f3`. Status: `passed` for those synthetic inputs.
 - The harness parses decimal fields and maps sides before calling the typed `step`; invalid sides are rejected before conversion. Parsing/serialization and the harness are outside the proof boundary. Malformed decimal strings are rejected by the wire-format decoder per `SPEC.md`, not by the typed function.
 - Replay induction theorem over an arbitrary accepted fill sequence: `incomplete`. The single-step contract implies sequence monotonicity and atomic rejection by ordinary induction, and `ledger.mjs` checks replay behavior on fixtures, but there is no separate machine-checked replay loop theorem yet.
-- Cost basis and realized P&L (fee inclusion rules, amount scales, rounding, partial-close remainder, flat-position reset): `unsupported` in this version; see the staged plan.
+- Cost basis and realized P&L v0.2: see the P0b.2 section below.
+
+## P0b.2: cost basis and realized P&L v0.2
+
+- Contract in [SPEC_COST.md](SPEC_COST.md): state `[last, cash, units, cost, realized]`; `cost` is unsigned 64-bit, `realized` is signed 128-bit. Buy fees enter cost basis; sell fees reduce proceeds; a partial close removes `floor(cost * qty / units)` and keeps the remainder in the open position; a full close resets `cost` to zero. Rejection preserves the whole state.
+- JavaScript reference `cost-ledger.mjs` checked by `cost-checks.mjs`: 22 synthetic fixtures, replay and first-rejection checks, 34 malformed wire inputs (unsigned fields and `realized`), and 28,800 small-domain conservation cases over the acceptance and update formulas. Status: `passed` for those synthetic inputs.
+- Machine-checked single-step contract in `rattle/cost/src/lib.rt`, with mathematical model in `rattle/cost/specs/Lib.antt`: `step` proves `SomeIf result (Accepted s.now f.now) (after s.now f.now)` under `#[total]`, covering acceptance bounds (including `cost + gross + fee < 2^64`, `qty <= units`, `fee <= cash + gross`, and signed 128-bit `realized` fit) and exact updates of all five fields. Full proved build of `//rattle/cost:cost_ledger` completed with exit 0. Status: `passed`, scope one step transition. The default `auto` tactic closed the goals with no manual lemma file.
+- Cross-language comparison: `compare-cost.mjs` fed 22 fixtures, 13,824 small-domain cases, and 10 boundary cases (13,856 step calls) through the compiled Rattle `step` via the unproved `cost_harness`, comparing acceptance and all five state fields with `cost-ledger.mjs`. Result: 0 differences, `firstDiff: null`, input digest `2973dba5ffab75ed68da044645c43c23454dfd33429a87caa0f17653e4b8967c`. Status: `passed` for those synthetic inputs.
+- As in v0.1, parsing/serialization, the harness and wire decoding are outside the proof boundary; an unknown side is rejected by the harness before conversion. A deliberate false-postcondition negative control was not rerun for v0.2 (`incomplete` for that specific check; the P0a negative control exercises the same proof pipeline).
+- Replay induction over an accepted sequence for v0.2 (cost and realized conservation, accepted-prefix invariants, first-rejection behavior): `incomplete`. The single-step contract plus ordinary induction is the intended next step.
 
 ## P0c: time visibility
 
@@ -66,4 +84,7 @@ export RATTLE=/path/to/anthropics-rattle
 bazel build //rattle:spot_ledger --override_module=rattle="$RATTLE"
 bazel build //rattle/harness:ledger_harness --override_module=rattle="$RATTLE"
 node compare.mjs
+bazel build //rattle/cost:cost_ledger --override_module=rattle="$RATTLE"
+bazel build //rattle/cost_harness:cost_harness --override_module=rattle="$RATTLE"
+node compare-cost.mjs
 ```

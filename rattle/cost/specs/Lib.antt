@@ -1,0 +1,54 @@
+-- Spot ledger v0.2 mathematical model with cost basis and realized P&L.
+
+pub from Rattle.core.specs.Numbers.Int use SomeIf, Fits
+from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from native.Bool use eqb
+from std.Bool use Bool, cond
+from std.Option use Option, none as None, some as Some
+from std.Path use ◌≡◌
+
+pub record LedgerState : Type 0 where
+  pub last : ℕ
+  pub cash : ℕ
+  pub units : ℕ
+  pub cost : ℕ
+  pub realized : ℤ
+
+pub record LedgerFill : Type 0 where
+  pub seq : ℕ
+  pub buy : Bool
+  pub qty : ℕ
+  pub gross : ℕ
+  pub fee : ℕ
+
+-- Cost removed by a sell. A full close removes all; a partial close floors,
+-- leaving the division remainder in the open position.
+abbrev pub removed : (s : LedgerState) → (f : LedgerFill) → ℕ
+removed s f = cond (eqb f.qty s.units) s.cost ((s.cost * f.qty) / s.units)
+
+-- Acceptance conditions over mathematical integers.
+abbrev pub Accepted : (s : LedgerState) → (f : LedgerFill) → Type 0
+Accepted s f =
+    (f.seq ≡ s.last + 1)
+  × (0 < f.qty)
+  × (0 < f.gross)
+  × cond f.buy
+      ((f.gross + f.fee ≤ s.cash)
+        × (s.units + f.qty < 2 ^ 64)
+        × (s.cost + f.gross + f.fee < 2 ^ 64))
+      ((f.qty ≤ s.units)
+        × (f.fee ≤ s.cash + f.gross)
+        × (s.cash + f.gross - f.fee < 2 ^ 64)
+        × Fits 128 ((s.realized +ℤ (pos f.gross -ℤ pos f.fee)) -ℤ pos (removed s f)))
+
+-- The exact next state when accepted.
+abbrev pub after : (s : LedgerState) → (f : LedgerFill) → LedgerState
+after s f = record {
+  last = f.seq;
+  cash = cond f.buy (s.cash - f.gross - f.fee) (s.cash + f.gross - f.fee);
+  units = cond f.buy (s.units + f.qty) (s.units - f.qty);
+  cost = cond f.buy (s.cost + f.gross + f.fee) (s.cost - removed s f);
+  realized = cond f.buy s.realized ((s.realized +ℤ (pos f.gross -ℤ pos f.fee)) -ℤ pos (removed s f));
+}

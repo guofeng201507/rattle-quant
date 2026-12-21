@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "cost_harness",
+    proved = False,
+    deps = [
+        "//rattle/cost:cost_ledger",
+        "@rattle//library/std",
+    ],
+)

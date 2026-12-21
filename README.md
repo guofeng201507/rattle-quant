@@ -4,7 +4,7 @@
 
 An open-source research project by [SharkQuant](https://sharkv2.com/) exploring financial accounting with [Rattle and AnTT](https://github.com/anthropics/rattle). Independent of Anthropic.
 
-[Ledger contract](SPEC.md) · [Time visibility](SPEC_TIME.md) · [Evidence](EVIDENCE.md) · [Test vectors](vectors.json) · [Rattle prototype](rattle/src/lib.rt) · [中文](README.zh-CN.md)
+[Ledger contract](SPEC.md) · [Cost and realized P&L](SPEC_COST.md) · [Time visibility](SPEC_TIME.md) · [Roadmap](ROADMAP.md) · [Evidence](EVIDENCE.md) · [Test vectors](vectors.json) · [Cost vectors](vectors-cost.json) · [Rattle prototype](rattle/src/lib.rt) · [中文](README.zh-CN.md)
 
 ## A trade at the integer limit
 
@@ -32,6 +32,10 @@ The example uses synthetic fills. All amounts are integer ticks.
 
 Replay stops at the first rejected fill and returns its zero-based index plus the last accepted state. See [example.mjs](example.mjs) for a duplicate sequence.
 
+## Cost basis and realized P&L
+
+The [v0.2 contract](SPEC_COST.md) adds total cost basis (buy fees included) and signed cumulative realized P&L. A partial close removes `floor(cost * qty / units)` and keeps the remainder in the open position; a full close resets cost to zero. Run `node test.mjs` for the 22 cost fixtures, 28,800 small-domain cases and malformed-input checks, or `node compare-cost.mjs` after building the Rattle harness for 13,856 cross-language comparisons.
+
 ## Time visibility
 
 The [time visibility model](SPEC_TIME.md) selects only bars that have closed and are actually available by the UTC decision boundary, without filling gaps from later bars. Run `node visibility-checks.mjs` for the 24 synthetic cases, or `node test.mjs` for both ledger and visibility checks.
@@ -41,11 +45,13 @@ The [time visibility model](SPEC_TIME.md) selects only bars that have closed and
 | Component | Current evidence |
 | --- | --- |
 | JavaScript ledger reference | 15 fixtures, 7,350 small-domain cases, 7 malformed inputs and replay checks |
+| JavaScript cost ledger reference | 22 fixtures, 28,800 small-domain cases, 34 malformed inputs and replay/first-rejection checks |
 | Time visibility reference | 24 synthetic UTC cases covering 1m/1h/4h/1d, equality, cross-day, gaps, weekly schedules, delayed availability and future-bar leak detection |
 | Rattle spot ledger | Full proved build passes; 7,374 synthetic step comparisons against the JS reference with zero differences through an unproved harness |
-| AnTT | Machine-checked single-step `step` contract and minimal balance contract; a deliberately false postcondition was rejected |
+| Rattle cost ledger | Full proved build passes; 13,856 synthetic step comparisons against the JS reference with zero differences through an unproved harness |
+| AnTT | Machine-checked single-step `step` contracts for v0.1 and v0.2 and minimal balance contract; a deliberately false postcondition was rejected |
 
-The replay induction theorem, cost basis and realized P&L are not complete, and adapters and wire decoding are outside the proof boundary. See [EVIDENCE.md](EVIDENCE.md) for exact scope, hashes, build commands, timings and uncovered items. The model accepts already executed fills for one spot pair. It cannot establish that a fill was realistic, a fee was quoted correctly or a strategy will make money. The time selector does not stop an arbitrary strategy from bypassing its data entry point. Use synthetic inputs for research only. See the upstream [trust assumptions](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
+The replay induction theorem and time visibility proof are not complete, and adapters and wire decoding are outside the proof boundary. See [EVIDENCE.md](EVIDENCE.md) for exact scope, hashes, build commands, timings and uncovered items. The model accepts already executed fills for one spot pair. It cannot establish that a fill was realistic, a fee was quoted correctly or a strategy will make money. The time selector does not stop an arbitrary strategy from bypassing its data entry point. Use synthetic inputs for research only. See the upstream [trust assumptions](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
 
 ## Contribute
 
