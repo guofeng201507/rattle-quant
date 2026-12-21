@@ -3,9 +3,11 @@
 pub from Rattle.core.specs.Numbers.Int use SomeIf, Fits
 from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
 from native.Bool use eqb
+from native.List use length, take
 from std.Bool use Bool, cond
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, none as None, some as Some
 from std.Path use ◌≡◌
 
@@ -52,3 +54,30 @@ after s f = record {
   cost = cond f.buy (s.cost + f.gross + f.fee) (s.cost - removed s f);
   realized = cond f.buy s.realized ((s.realized +ℤ (pos f.gross -ℤ pos f.fee)) -ℤ pos (removed s f));
 }
+
+-- Unconditional fold of the step transition over a fill list.
+-- Replay acceptance requires every fill along the fold to be accepted.
+abbrev pub Fold : (s : LedgerState) → (fs : List LedgerFill) → LedgerState
+Fold s [] = s
+Fold s (f ∷ fs) = Fold (after s f) fs
+
+-- Every fill in the list is accepted in order.
+abbrev pub AllAccepted : (s : LedgerState) → (fs : List LedgerFill) → Type 0
+AllAccepted s [] = Unit {0}
+AllAccepted s (f ∷ fs) = Accepted s f × AllAccepted (after s f) fs
+
+-- A complete accepted replay ends in the folded state.
+abbrev pub Replay : (s : LedgerState) → (fs : List LedgerFill) → (t : LedgerState) → Type 0
+Replay s fs t = AllAccepted s fs × (t ≡ Fold s fs)
+
+-- The k-th fill, counted from zero.
+abbrev pub At : (fs : List LedgerFill) → (k : ℕ) → (f : LedgerFill) → Type 0
+At [] _ _ = ⊥
+At (first ∷ rest) zero f = f ≡ first
+At (first ∷ rest) (suc k) f = At rest k f
+
+-- The accepted prefix of length k is followed by a rejected fill at k.
+abbrev pub RejectsAt : (s : LedgerState) → (fs : List LedgerFill) → (k : ℕ) → Type 0
+RejectsAt s fs k =
+    AllAccepted s (take k fs)
+  × ((f : LedgerFill) × At fs k f × ¬ Accepted (Fold s (take k fs)) f)

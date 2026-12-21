@@ -1,0 +1,155 @@
+-- Replay sequence properties for the spot ledger v0.2.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Replay ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.cost_ledger.specs use
+    Accepted, AllAccepted, At, Fold, LedgerFill, LedgerState, RejectsAt, Replay, after
+from native.List use length, take
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌≡◌
+pub fold_append : (s : LedgerState) (xs ys : List LedgerFill)
+    → Fold s (xs ++ ys) ≡ Fold (Fold s xs) ys
+fold_append s [] ys = refl
+fold_append s (f ∷ fs) ys = fold_append (after s f) fs ys
+
+pub accepted_append : (s : LedgerState) (xs ys : List LedgerFill)
+    → AllAccepted s (xs ++ ys)
+    → AllAccepted s xs × AllAccepted (Fold s xs) ys
+accepted_append s [] ys all = (tt, all)
+accepted_append s (f ∷ fs) ys all =
+    let (first, rest) = all in
+    let (prefix, suffix) = accepted_append (after s f) fs ys rest in
+    ((first, prefix), suffix)
+
+pub accepted_concat : (s : LedgerState) (xs ys : List LedgerFill)
+    → AllAccepted s xs
+    → AllAccepted (Fold s xs) ys
+    → AllAccepted s (xs ++ ys)
+accepted_concat s [] ys _ tail = tail
+accepted_concat s (f ∷ fs) ys (first, rest) tail =
+    (first, accepted_concat (after s f) fs ys rest tail)
+
+pub accepted_take : (s : LedgerState) (fs : List LedgerFill) (k : ℕ)
+    → AllAccepted s fs
+    → AllAccepted s (take k fs)
+accepted_take s [] zero all = all
+accepted_take s [] (suc k) all = all
+accepted_take s (f ∷ fs) zero all = tt
+accepted_take s (f ∷ fs) (suc k) (first, rest) =
+    (first, accepted_take (after s f) fs k rest)
+
+pub at_length : (fs : List LedgerFill) (k : ℕ) (f : LedgerFill)
+    → At fs k f
+    → k < length fs
+at_length [] k f found = absurd found
+at_length (first ∷ rest) zero f found = omega
+at_length (first ∷ rest) (suc k) f found = omega only (at_length rest k f found)
+
+pub at_take : (fs : List LedgerFill) (k n : ℕ) (f : LedgerFill)
+    → At fs k f
+    → k < n
+    → At (take n fs) k f
+at_take [] k n f found below = absurd found
+at_take (first ∷ rest) k zero f found below = absurd (omega only below)
+at_take (first ∷ rest) zero (suc n) f found below = found
+at_take (first ∷ rest) (suc k) (suc n) f found below =
+    at_take rest k n f found (omega only below)
+
+pub at_append : (fs more : List LedgerFill) (k : ℕ) (f : LedgerFill)
+    → At fs k f
+    → At (fs ++ more) k f
+at_append [] more k f found = absurd found
+at_append (first ∷ rest) more zero f found = found
+at_append (first ∷ rest) more (suc k) f found = at_append rest more k f found
+
+pub all_accepted_at : (s : LedgerState) (fs : List LedgerFill) (k : ℕ) (f : LedgerFill)
+    → AllAccepted s fs
+    → At fs k f
+    → Accepted (Fold s (take k fs)) f
+all_accepted_at s [] k f all found = absurd found
+all_accepted_at s (first ∷ rest) zero f (accepted_first, _) found =
+    subst (λ x. Accepted s x) (sym found) accepted_first
+all_accepted_at s (first ∷ rest) (suc k) f (_, accepted_rest) found =
+    all_accepted_at (after s first) rest k f accepted_rest found
+
+pub all_accepted_sequence : (s : LedgerState) (fs : List LedgerFill)
+    → AllAccepted s fs
+    → (Fold s fs).last ≡ s.last + length fs
+all_accepted_sequence s [] all = omega
+all_accepted_sequence s (f ∷ fs) (accepted_first, accepted_rest) =
+    let (seq_ok, _, _, _) = accepted_first in
+    let later = all_accepted_sequence (after s f) fs accepted_rest in
+    omega only (later, seq_ok)
+
+pub rejects_unique : (s : LedgerState) (fs : List LedgerFill) (k1 k2 : ℕ)
+    → RejectsAt s fs k1
+    → RejectsAt s fs k2
+    → k1 ≡ k2
+rejects_unique s [] k1 k2 r1 r2 =
+    let (_, rest) = r1 in
+    let (g, at, rejected) = rest in
+    absurd at
+rejects_unique s (f ∷ fs) zero zero r1 r2 = refl
+rejects_unique s (f ∷ fs) zero (suc k) r1 r2 =
+    let (_, rest1) = r1 in
+    let (g, at, rejected) = rest1 in
+    let (accepted_pair, _) = r2 in
+    let (accepted_first, _) = accepted_pair in
+    absurd (subst (λ x. ¬ Accepted s x) at rejected accepted_first)
+rejects_unique s (f ∷ fs) (suc k) zero r1 r2 =
+    let (accepted_pair, _) = r1 in
+    let (accepted_first, _) = accepted_pair in
+    let (_, rest2) = r2 in
+    let (g, at, rejected) = rest2 in
+    absurd (subst (λ x. ¬ Accepted s x) at rejected accepted_first)
+rejects_unique s (f ∷ fs) (suc k1) (suc k2) r1 r2 =
+    let (accepted_prefix1, rest1) = r1 in
+    let (accepted_first1, prefix1) = accepted_prefix1 in
+    let (accepted_prefix2, rest2) = r2 in
+    let (accepted_first2, prefix2) = accepted_prefix2 in
+    let r1' : RejectsAt (after s f) fs k1 = (prefix1, rest1) in
+    let r2' : RejectsAt (after s f) fs k2 = (prefix2, rest2) in
+    ap suc (rejects_unique (after s f) fs k1 k2 r1' r2')
+
+pub rejects_not_all : (s : LedgerState) (fs : List LedgerFill) (k : ℕ)
+    → RejectsAt s fs k
+    → AllAccepted s fs
+    → ⊥
+rejects_not_all s fs k r all =
+    let (prefix, rest) = r in
+    let (f, at, not_acc) = rest in
+    not_acc (all_accepted_at s fs k f all at)
+
+pub take_append_le : (xs ys : List LedgerFill) (k : ℕ)
+    → k ≤ length xs
+    → take k (xs ++ ys) ≡ take k xs
+take_append_le [] ys zero below = refl
+take_append_le [] ys (suc k) below = absurd (omega only below)
+take_append_le (x ∷ xs) ys zero below = refl
+take_append_le (x ∷ xs) ys (suc k) below =
+    ap (λ l. x ∷ l) (take_append_le xs ys k (omega only below))
+
+pub rejects_append : (s : LedgerState) (fs more : List LedgerFill) (k : ℕ)
+    → RejectsAt s fs k
+    → RejectsAt s (fs ++ more) k
+rejects_append s fs more k r =
+    let (prefix, rest) = r in
+    let (f, at, not_acc) = rest in
+    let same = take_append_le fs more k (omega only (at_length fs k f at)) in
+    ( subst (λ ts. AllAccepted s ts) (sym same) prefix
+    , ( f
+      , at_append fs more k f at
+      , subst (λ ts. ¬ Accepted (Fold s ts) f) (sym same) not_acc
+      )
+    )
+
+pub first_reject_state : (s : LedgerState) (fs : List LedgerFill) (k : ℕ) (t : LedgerState)
+    → RejectsAt s fs k
+    → t ≡ Fold s (take k fs)
+    → AllAccepted s (take k fs) × ((f : LedgerFill) × At fs k f × ¬ Accepted t f)
+first_reject_state s fs k t r same =
+    let (prefix, rest) = r in
+    let (f, at, not_acc) = rest in
+    (prefix, (f, at, subst (λ x. ¬ Accepted x f) (sym same) not_acc))

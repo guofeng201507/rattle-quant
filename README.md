@@ -49,9 +49,9 @@ The [time visibility model](SPEC_TIME.md) selects only bars that have closed and
 | Time visibility reference | 24 synthetic UTC cases covering 1m/1h/4h/1d, equality, cross-day, gaps, weekly schedules, delayed availability and future-bar leak detection |
 | Rattle spot ledger | Full proved build passes; 7,374 synthetic step comparisons against the JS reference with zero differences through an unproved harness |
 | Rattle cost ledger | Full proved build passes; 13,856 synthetic step comparisons against the JS reference with zero differences through an unproved harness |
-| AnTT | Machine-checked single-step `step` contracts for v0.1 and v0.2 and minimal balance contract; a deliberately false postcondition was rejected |
+| AnTT | Machine-checked single-step `step` contracts for v0.1 and v0.2, 14 replay sequence theorems (accepted-prefix decomposition, sequence increment, first-rejection uniqueness/stability and exact pre-rejection state), and minimal balance contract; a deliberately false postcondition was rejected |
 
-The replay induction theorem and time visibility proof are not complete, and adapters and wire decoding are outside the proof boundary. See [EVIDENCE.md](EVIDENCE.md) for exact scope, hashes, build commands, timings and uncovered items. The model accepts already executed fills for one spot pair. It cannot establish that a fill was realistic, a fee was quoted correctly or a strategy will make money. The time selector does not stop an arbitrary strategy from bypassing its data entry point. Use synthetic inputs for research only. See the upstream [trust assumptions](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
+Time visibility proof is not complete, and adapters and wire decoding are outside the proof boundary. See [EVIDENCE.md](EVIDENCE.md) for exact scope, hashes, build commands, timings and uncovered items. The model accepts already executed fills for one spot pair. It cannot establish that a fill was realistic, a fee was quoted correctly or a strategy will make money. The time selector does not stop an arbitrary strategy from bypassing its data entry point. Use synthetic inputs for research only. See the upstream [trust assumptions](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
 
 ## Contribute
 

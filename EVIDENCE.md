@@ -32,8 +32,9 @@ This file separates reproducible reference tests, cross-language comparisons, ma
   - `cost-checks.mjs`: `ead3b8c4bfeae0993ed62e1e64ef37ef2cdb107503fdcf76201219a1fae38527`
   - `compare-cost.mjs`: `bce0827437a973530029be5b64c707d21a9d6c4f479ae2ed053e6f72763fe99e`
   - `rattle/cost/src/lib.rt`: `4613983c6e1b4d2580f122324bc5d228a6b51d506d2a0fd76c87537123665de6`
-  - `rattle/cost/specs/Lib.antt`: `1e2cca9ad1cfc442464e2a2f5f11415444735a820ac85e136140a660c48b8c58`
-  - `rattle/cost/proofs/Lib.antt`: `24e82b583806c68ea74ac941ecfc520565b0177c4fa8bf7edc2d8073eaa7659f`
+  - `rattle/cost/specs/Lib.antt`: `b6166f080cbe02172aee5c04729ef10198932ff4dcb3ab21edc1849404553eb3`
+  - `rattle/cost/proofs/Lib.antt`: `9d97d56ce767675bdaa6b051916f03219de191ad14565b0d9bc2338cc6b38182`
+  - `rattle/cost/proofs/Replay.antt`: `884cc9e15443bd8aa7e83325fbced323a5de1d425e642d0df00b5d32bdd38d1a`
   - `rattle/cost_harness/src/main.rt`: `010d4d5606e9a3bc5eb3d7f71c777fa1f4e820ba4ceb752e48aa8ae77776c6a6`
 
 ## P0a: toolchain and negative control
@@ -48,7 +49,7 @@ This file separates reproducible reference tests, cross-language comparisons, ma
 - Machine-checked single-step contract in `rattle/src/lib.rt`, with mathematical model in `rattle/specs/Lib.antt`: `step` proves `SomeIf result (Accepted s.now f.now) (after s.now f.now)` under `#[total]`. Status: `passed`, scope one step transition over unsigned 64-bit inputs. This establishes exact cash/inventory updates on acceptance, nonnegative balances inherited from the model, acceptance requiring the immediate successor sequence number, and rejection whenever the mathematical transition is not accepted; on `None`, the caller keeps its original state because `step` takes `&State` and returns `Option<State>`.
 - Cross-language comparison: `compare.mjs` fed 15 fixtures, 7,350 small-domain cases, and 9 boundary cases (7,374 step calls) through the compiled Rattle `step` via the unproved `ledger_harness`, and compared acceptance plus every state field with `ledger.mjs`. Result: 0 differences, `firstDiff: null`, input digest `ff35a06e459bf9701eb8a3c2525eb1ce21e07ccb2f8533ef01a1eb2d55bde3f3`. Status: `passed` for those synthetic inputs.
 - The harness parses decimal fields and maps sides before calling the typed `step`; invalid sides are rejected before conversion. Parsing/serialization and the harness are outside the proof boundary. Malformed decimal strings are rejected by the wire-format decoder per `SPEC.md`, not by the typed function.
-- Replay induction theorem over an arbitrary accepted fill sequence: `incomplete`. The single-step contract implies sequence monotonicity and atomic rejection by ordinary induction, and `ledger.mjs` checks replay behavior on fixtures, but there is no separate machine-checked replay loop theorem yet.
+- Replay sequence properties are machine-checked for v0.2 in the P0b.3 section below; v0.1 has reference replay checks only.
 - Cost basis and realized P&L v0.2: see the P0b.2 section below.
 
 ## P0b.2: cost basis and realized P&L v0.2
@@ -58,7 +59,23 @@ This file separates reproducible reference tests, cross-language comparisons, ma
 - Machine-checked single-step contract in `rattle/cost/src/lib.rt`, with mathematical model in `rattle/cost/specs/Lib.antt`: `step` proves `SomeIf result (Accepted s.now f.now) (after s.now f.now)` under `#[total]`, covering acceptance bounds (including `cost + gross + fee < 2^64`, `qty <= units`, `fee <= cash + gross`, and signed 128-bit `realized` fit) and exact updates of all five fields. Full proved build of `//rattle/cost:cost_ledger` completed with exit 0. Status: `passed`, scope one step transition. The default `auto` tactic closed the goals with no manual lemma file.
 - Cross-language comparison: `compare-cost.mjs` fed 22 fixtures, 13,824 small-domain cases, and 10 boundary cases (13,856 step calls) through the compiled Rattle `step` via the unproved `cost_harness`, comparing acceptance and all five state fields with `cost-ledger.mjs`. Result: 0 differences, `firstDiff: null`, input digest `2973dba5ffab75ed68da044645c43c23454dfd33429a87caa0f17653e4b8967c`. Status: `passed` for those synthetic inputs.
 - As in v0.1, parsing/serialization, the harness and wire decoding are outside the proof boundary; an unknown side is rejected by the harness before conversion. A deliberate false-postcondition negative control was not rerun for v0.2 (`incomplete` for that specific check; the P0a negative control exercises the same proof pipeline).
-- Replay induction over an accepted sequence for v0.2 (cost and realized conservation, accepted-prefix invariants, first-rejection behavior): `incomplete`. The single-step contract plus ordinary induction is the intended next step.
+- Replay sequence properties for v0.2 (accepted-prefix invariants and first-rejection behavior): see the P0b.3 section below.
+
+## P0b.3: replay sequence properties
+
+- Mathematical replay definitions in `rattle/cost/specs/Lib.antt`: `Fold`, `AllAccepted`, `Replay`, `At` and `RejectsAt`. `RejectsAt s fs k` states that the first `k` fills are accepted from `s`, the fill at index `k` belongs to `fs`, and that fill is not accepted from `Fold s (take k fs)`.
+- Machine-checked theorems in `rattle/cost/proofs/Replay.antt` (14 total, checked by the `RattleTheorem` action during `bazel build //rattle/cost:cost_ledger`, exit 0):
+  - `fold_append`: folding a concatenation equals folding the parts in sequence.
+  - `accepted_append`, `accepted_concat`, `accepted_take`: acceptance decomposes and recomposes across concatenation and prefix truncation.
+  - `at_length`, `at_take`, `at_append`: an indexed fill lies in range and is preserved by taking or appending.
+  - `take_append_le`: taking at most the prefix length is unchanged by appending a suffix.
+  - `all_accepted_at`: every accepted fill in the sequence is accepted at the state reached by the preceding prefix.
+  - `all_accepted_sequence`: after an accepted sequence, `last` equals the initial `last` plus the number of fills.
+  - `rejects_unique`: an index satisfying `RejectsAt` is unique.
+  - `rejects_not_all`: a rejection exists only when the whole sequence is not fully accepted.
+  - `rejects_append`: the first-rejection index is unchanged when a suffix is appended.
+  - `first_reject_state`: the state before the first rejection is exactly `Fold s (take k fs)`, with the `k`-th fill rejected there.
+- Status: `passed` for the stated mathematical model over `List LedgerFill`. The theorems do not cover wire decoding, the harness, or that a compiled loop executes one call per fill; those remain outside the machine-checked boundary.
 
 ## P0c: time visibility
 
