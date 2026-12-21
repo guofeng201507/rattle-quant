@@ -1,13 +1,23 @@
-#![dialect(Rust)]
+//! Experimental port of SPEC.md (spot ledger v0.1): BUY/SELL accounting over uint64.
+//! The adapter validates strings and sides before calling `step`.
 
-// Experimental port of SPEC.md. Uncompiled and unproved.
-// Typed inputs exclude malformed strings and unknown sides.
+use core::marker::Model;
+
+#[derive(Drop)]
+#[total]
 pub struct State {
     pub last: u64,
     pub cash: u64,
     pub units: u64,
 }
 
+impl Model for State {
+    ghost Value = { specs.LedgerState };
+    ghost State = { λ last cash units. record { last = last; cash = cash; units = units } };
+}
+
+#[derive(Drop)]
+#[total]
 pub struct Fill {
     pub seq: u64,
     pub buy: bool,
@@ -16,22 +26,55 @@ pub struct Fill {
     pub fee: u64,
 }
 
-// None means rejection. The caller retains its original state.
-pub fn step(s: &State, f: &Fill) -> Option<State> {
-    if s.last == u64::MAX || f.seq != s.last + 1 || f.qty == 0 || f.gross == 0 {
+impl Model for Fill {
+    ghost Value = { specs.LedgerFill };
+    ghost Fill = {
+        λ seq buy qty gross fee. record {
+            seq = seq; buy = buy; qty = qty; gross = gross; fee = fee;
+        }
+    };
+}
+
+// None means rejection. On rejection the caller keeps its original state.
+#[total]
+pub fn step(s: &State, f: &Fill) -> Option<State>
+    ensures { specs.SomeIf result (specs.Accepted s.now f.now) (specs.after s.now f.now) }
+{
+    let last = s.last;
+    let seq = f.seq;
+    if last == u64::MAX {
         return None;
     }
-    let (cash, units) = if f.buy {
-        if f.gross > s.cash || f.fee > s.cash - f.gross || f.qty > u64::MAX - s.units {
+    if seq != last + 1 {
+        return None;
+    }
+    if f.qty == 0 {
+        return None;
+    }
+    if f.gross == 0 {
+        return None;
+    }
+    if f.buy {
+        if f.gross > s.cash {
             return None;
         }
-        (s.cash - f.gross - f.fee, s.units + f.qty)
+        let after_gross = s.cash - f.gross;
+        if f.fee > after_gross {
+            return None;
+        }
+        let cash = after_gross - f.fee;
+        if f.qty > u64::MAX - s.units {
+            return None;
+        }
+        let units = s.units + f.qty;
+        Some(State { last: seq, cash, units })
     } else {
         if f.qty > s.units {
             return None;
         }
-        // Net the fee before adding the proceeds to avoid a spurious overflow.
-        let balance = if f.gross >= f.fee {
+        let units = s.units - f.qty;
+        // Net the fee first so a large credit cannot overflow before the fee is taken.
+        let cash = if f.gross >= f.fee {
             let credit = f.gross - f.fee;
             if credit > u64::MAX - s.cash {
                 return None;
@@ -44,7 +87,6 @@ pub fn step(s: &State, f: &Fill) -> Option<State> {
             }
             s.cash - debit
         };
-        (balance, s.units - f.qty)
-    };
-    Some(State { last: f.seq, cash, units })
+        Some(State { last: seq, cash, units })
+    }
 }

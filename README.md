@@ -4,7 +4,7 @@
 
 An open-source research project by [SharkQuant](https://sharkv2.com/) exploring financial accounting with [Rattle and AnTT](https://github.com/anthropics/rattle). Independent of Anthropic.
 
-[Ledger contract](SPEC.md) · [Test vectors](vectors.json) · [Rattle prototype](rattle/src/lib.rt) · [中文](README.zh-CN.md)
+[Ledger contract](SPEC.md) · [Time visibility](SPEC_TIME.md) · [Evidence](EVIDENCE.md) · [Test vectors](vectors.json) · [Rattle prototype](rattle/src/lib.rt) · [中文](README.zh-CN.md)
 
 ## A trade at the integer limit
 
@@ -32,15 +32,20 @@ The example uses synthetic fills. All amounts are integer ticks.
 
 Replay stops at the first rejected fill and returns its zero-based index plus the last accepted state. See [example.mjs](example.mjs) for a duplicate sequence.
 
+## Time visibility
+
+The [time visibility model](SPEC_TIME.md) selects only bars that have closed and are actually available by the UTC decision boundary, without filling gaps from later bars. Run `node visibility-checks.mjs` for the 24 synthetic cases, or `node test.mjs` for both ledger and visibility checks.
+
 ## Evidence and limits
 
 | Component | Current evidence |
 | --- | --- |
-| JavaScript reference | 15 fixtures, 7,350 small-domain cases, 7 malformed inputs and replay checks |
-| Rattle port | Draft source. Compilation and cross-language comparison pending |
-| AnTT | Proof obligations documented. No machine-checked proof yet |
+| JavaScript ledger reference | 15 fixtures, 7,350 small-domain cases, 7 malformed inputs and replay checks |
+| Time visibility reference | 24 synthetic UTC cases covering 1m/1h/4h/1d, equality, cross-day, gaps, weekly schedules, delayed availability and future-bar leak detection |
+| Rattle spot ledger | Full proved build passes; 7,374 synthetic step comparisons against the JS reference with zero differences through an unproved harness |
+| AnTT | Machine-checked single-step `step` contract and minimal balance contract; a deliberately false postcondition was rejected |
 
-The model accepts already executed fills for one spot pair. It cannot establish that a fill was realistic, a fee was quoted correctly or a strategy will make money. Use synthetic inputs for research only. See the upstream [trust assumptions](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
+The replay induction theorem, cost basis and realized P&L are not complete, and adapters and wire decoding are outside the proof boundary. See [EVIDENCE.md](EVIDENCE.md) for exact scope, hashes, build commands, timings and uncovered items. The model accepts already executed fills for one spot pair. It cannot establish that a fill was realistic, a fee was quoted correctly or a strategy will make money. The time selector does not stop an arbitrary strategy from bypassing its data entry point. Use synthetic inputs for research only. See the upstream [trust assumptions](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
 
 ## Contribute
 

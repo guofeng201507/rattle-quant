@@ -1,0 +1,38 @@
+-- Spot ledger v0.1 mathematical model (see SPEC.md).
+
+pub from Rattle.core.specs.Numbers.Int use SomeIf
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌, ◌^◌
+from std.Bool use Bool, cond
+from std.Option use Option, none as None, some as Some
+from std.Path use ◌≡◌
+
+pub record LedgerState : Type 0 where
+  pub last : ℕ
+  pub cash : ℕ
+  pub units : ℕ
+
+pub record LedgerFill : Type 0 where
+  pub seq : ℕ
+  pub buy : Bool
+  pub qty : ℕ
+  pub gross : ℕ
+  pub fee : ℕ
+
+-- Acceptance conditions over mathematical integers.
+abbrev pub Accepted : (s : LedgerState) → (f : LedgerFill) → Type 0
+Accepted s f =
+    (f.seq ≡ s.last + 1)
+  × (0 < f.qty)
+  × (0 < f.gross)
+  × cond f.buy
+      ((f.gross + f.fee ≤ s.cash) × (s.units + f.qty < 2 ^ 64))
+      ((f.qty ≤ s.units) × (f.fee ≤ s.cash + f.gross) × (s.cash + f.gross - f.fee < 2 ^ 64))
+
+-- The exact next state when accepted.
+abbrev pub after : (s : LedgerState) → (f : LedgerFill) → LedgerState
+after s f = record {
+  last = f.seq;
+  cash = cond f.buy (s.cash - f.gross - f.fee) (s.cash + f.gross - f.fee);
+  units = cond f.buy (s.units + f.qty) (s.units - f.qty);
+}

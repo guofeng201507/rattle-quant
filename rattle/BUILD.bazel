@@ -3,5 +3,4 @@ load("@rattle//bazel:rules.bzl", "rattle_library")
 rattle_library(
     name = "spot_ledger",
     deps = ["@rattle//library/std"],
-    proved = False,
 )

@@ -1,0 +1,69 @@
+# Evidence and limits
+
+This file separates reproducible reference tests, cross-language comparisons, machine-checked theorems, and uncovered work. All inputs are synthetic. No real market data, credentials, brokerage records, or internal implementations are included.
+
+## Status labels
+
+- `passed`: the stated check ran and met its claim.
+- `failed`: the check ran and missed its claim.
+- `incomplete`: planned work exists but is not finished.
+- `unsupported`: no implementation or claim is made.
+- `error`: the check could not be executed.
+
+## Environment and build
+
+- Rattle revision: `3237c1496bb7566637d2bacf51c67d8c984d4e56` (`anthropics/rattle`, initial release).
+- Compiler artifact SHA256: `f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0`; stage 4 and stage 5 builds were byte-identical. The compiler itself is not verified by a theorem; see the upstream trust model.
+- Cold compiler bootstrap: 4 h 6 m 40 s wall (about 14.6 CPU-hours across stages 0-5) on x86_64 Linux with AVX2, AMD Ryzen 7 7730U (8 cores / 16 threads), 26.8 GiB usable RAM, 32 GiB swap (0 used), Ubuntu 26.04.1, Rust `nightly-2026-08-15` with `x86_64-unknown-linux-musl` target, Bazel 9.3.1. Peak single-process RSS was 7.30 GiB; the upstream build tree used about 7.4 GiB of disk.
+- Platform dependencies: x86_64 Linux with AVX2, Bazel 9.3.1, a Rattle checkout matching the revision above, GNU coreutils >= 8.31 (the host's default uutils coreutils was bypassed during bootstrap with a GNU shim), and a compatible Rust nightly for bootstrapping. The checkout is supplied to Bazel with `--override_module=rattle=/path/to/rattle`; no private path is committed.
+- Rattle proof-checking cost observed: the first proved build of `//rattle:balance:balance` took 269.375 s wall (268.84 s critical path) because dependency theorems (`core`, `std`, etc.) were checked first. After that cache was warm, restoring and rechecking `balance` took 2.456 s, and `bazel build //rattle:spot_ledger` took 3.105 s. Trial checks took under a second when cached.
+- Source digests (SHA256):
+  - `SPEC.md`: `7b89d244537ad4d2b8227c00b5391661f6bebc9172031c8a8ba92a910ccbd922`
+  - `vectors.json`: `0f302cd3dba7c9ad60a6f59d6f0f1ceb5cbcb6fdfeadb98c1e7bef68cb108ff7`
+  - `ledger.mjs`: `173f72d928961dd6789169826843a29a5a7ecbfae58091cd5cd9b820bebd2554`
+  - `rattle/src/lib.rt`: `7deaa2b7b611cafac4f6dedb064899f05b32d8bb9611dbf8e0e61dd9f526a472`
+  - `rattle/specs/Lib.antt`: `20e94d26956726606fc54f824a39532e84a657e129389bf44278b7fc88e30a17`
+  - `rattle/proofs/Lib.antt`: `24e82b583806c68ea74ac941ecfc520565b0177c4fa8bf7edc2d8073eaa7659f`
+  - `rattle/balance/src/lib.rt`: `21550856da16508d2d176036069f8701ccfd3dd025c7b6f6ca23e9a04e767fd8`
+  - `rattle/harness/src/main.rt`: `e768c3799a57ba283aad76f0e11a33b03866784125935962f27220d44d4f183f`
+
+## P0a: toolchain and negative control
+
+- Official Rattle `bank` example compiled and ran with proofs disabled on the adapted stage output; output matched `expected.txt` and comparison exited 0. Status: `passed` for the official example adapter; the adapter itself is not formally verified.
+- Minimal balance contract `add_balance` in `rattle/balance/src/lib.rt` checks `checked_add` against `SomeIf result (balance + amount < 2 ^ 64) (balance + amount)`. Full proved build completed with exit 0. Status: `passed`, scope one function contract, one theorem obligation.
+- Negative control: changing the postcondition value from `balance + amount` to `balance + amount + 1` made the proved build fail with exit 1, reporting the failed `returns` goal and the counterexample `balance = 0`, `amount = 0`, `result = Some 0`. Restoring the contract returned exit 0. Status: `passed` (the check rejected a false claim).
+- Maintenance observations: the prover needs explicit field access before an early return to expose range facts for both reference arguments (`let last = s.last; let seq = f.seq;`); contracts must align subtraction/overflow checks with mathematical integer preconditions; AnTT specs require function-type binders (`(s : LedgerState) → ...`) rather than parenthesized parameter groups; the default `auto` tactic closed the final `step` goals with no manual lemma file. Proof maintenance cost is therefore mostly specification/contract alignment, not tactic scripting, for this small contract.
+
+## P0b: spot ledger
+
+- Machine-checked single-step contract in `rattle/src/lib.rt`, with mathematical model in `rattle/specs/Lib.antt`: `step` proves `SomeIf result (Accepted s.now f.now) (after s.now f.now)` under `#[total]`. Status: `passed`, scope one step transition over unsigned 64-bit inputs. This establishes exact cash/inventory updates on acceptance, nonnegative balances inherited from the model, acceptance requiring the immediate successor sequence number, and rejection whenever the mathematical transition is not accepted; on `None`, the caller keeps its original state because `step` takes `&State` and returns `Option<State>`.
+- Cross-language comparison: `compare.mjs` fed 15 fixtures, 7,350 small-domain cases, and 9 boundary cases (7,374 step calls) through the compiled Rattle `step` via the unproved `ledger_harness`, and compared acceptance plus every state field with `ledger.mjs`. Result: 0 differences, `firstDiff: null`, input digest `ff35a06e459bf9701eb8a3c2525eb1ce21e07ccb2f8533ef01a1eb2d55bde3f3`. Status: `passed` for those synthetic inputs.
+- The harness parses decimal fields and maps sides before calling the typed `step`; invalid sides are rejected before conversion. Parsing/serialization and the harness are outside the proof boundary. Malformed decimal strings are rejected by the wire-format decoder per `SPEC.md`, not by the typed function.
+- Replay induction theorem over an arbitrary accepted fill sequence: `incomplete`. The single-step contract implies sequence monotonicity and atomic rejection by ordinary induction, and `ledger.mjs` checks replay behavior on fixtures, but there is no separate machine-checked replay loop theorem yet.
+- Cost basis and realized P&L (fee inclusion rules, amount scales, rounding, partial-close remainder, flat-position reset): `unsupported` in this version; see the staged plan.
+
+## P0c: time visibility
+
+- `visibility.mjs` implements the UTC open-time boundary, fixed-period close cutoff, actual `availableAt` check, gap handling, and weekly schedule. `visibility-checks.mjs` runs 24 synthetic cases covering `1m`, `1h`, `4h`, `1d`, equality at close and availability, cross-day/cross-year, gaps without backfill, weekly bars and weekly driving schedule, delayed availability, malformed inputs, and future-bar injection with a leak detector. Status: `passed` for those synthetic cases.
+- Selector-level property only: `cutoff`/visibility tests cannot establish that an arbitrary strategy never bypasses the data entry point. Stock calendars, revised data, and external publication schedules are not modeled beyond the explicit `availableAt` field. No AnTT proof exists for catalog selection yet (`incomplete` for that proof; the caveat is documented in `SPEC_TIME.md`).
+
+## Not covered
+
+- Clean-environment reproduction on a second machine: `incomplete` (only one isolated host has been exercised).
+- Performance benchmarks or throughput claims: `unsupported`; no performance numbers are claimed.
+- Real market data, live trading, order matching, fees quoted by an exchange, or strategy profitability: out of scope.
+- Adapter correctness, wire decoding, and the upstream Rattle compiler trust boundary: outside the machine-checked theorem.
+
+## Reproduction
+
+```sh
+node test.mjs
+node example.mjs
+node visibility-checks.mjs
+
+# With Rattle checked out at the pinned revision and Bazel 9.3.1 available:
+export RATTLE=/path/to/anthropics-rattle
+bazel build //rattle:spot_ledger --override_module=rattle="$RATTLE"
+bazel build //rattle/harness:ledger_harness --override_module=rattle="$RATTLE"
+node compare.mjs
+```

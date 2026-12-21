@@ -1,6 +1,6 @@
 # Rattle Quant
 
-[English](README.md) · [核算规则](SPEC.md) · [测试样例](vectors.json) · [Rattle 原型](rattle/src/lib.rt)
+[English](README.md) · [核算规则](SPEC.md) · [时间可见性](SPEC_TIME.md) · [证据与限制](EVIDENCE.md) · [测试样例](vectors.json) · [Rattle 原型](rattle/src/lib.rt)
 
 由 [SharkQuant](https://sharkv2.com/) 发起的独立开源研究项目，探索如何用 Rattle 和 AnTT 验证现货成交后的资金与持仓变化。项目与 Anthropic 无隶属关系。
 
@@ -17,6 +17,6 @@ node example.mjs
 
 示例从 1000 单位现金、零持仓开始。买入两单位再分两次卖出，最终现金为 1144，持仓归零。重复提交第一笔成交时，回放停在第二条记录，保留现金 497、持仓 2。
 
-参考模型使用 JavaScript BigInt。检查覆盖 15 组固定样例、7350 组小范围枚举、7 组错误输入及连续回放。Rattle 草稿尚未编译，AnTT 数学证明尚未完成。测试结果仅适用于参考模型。
+参考模型使用 JavaScript BigInt。`node test.mjs` 同时运行 15 组固定样例、7350 组小范围枚举、7 组错误输入、连续回放，以及 24 组 UTC 时间可见性合成样例（1m/1h/4h/1d、等号、跨日、缺口、周调度、延迟可用和未来 bar 注入）。Rattle 单步实现已通过完整证明构建，未证明的对照适配器在 7374 组合成输入上与参考模型逐笔零差异。`step` 单步契约和最小余额契约已由 AnTT 机器检查，故意破坏后置条件会检查失败。事件序列归纳证明、成本与已实现盈亏尚未完成，解析适配器不在证明范围内。详见 [EVIDENCE.md](EVIDENCE.md)。
 
-仅供合成数据研究。模型以实际成交额和费用为输入，不判断成交合理性、费用来源或策略收益。
+时间可见性模型只返回已收盘且实际可用时间不晚于 UTC 决策边界的 bar，缺口不会向未来补齐；该函数级结论不能阻止任意策略绕过数据入口，详见 [SPEC_TIME.md](SPEC_TIME.md)。仅供合成数据研究。模型以实际成交额和费用为输入，不判断成交合理性、费用来源或策略收益。

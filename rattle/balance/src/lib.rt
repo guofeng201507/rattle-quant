@@ -1,0 +1,9 @@
+//! P0a minimal balance-update contract: credit an account only when the sum fits in u64.
+
+#![total]
+
+pub fn add_balance(balance: u64, amount: u64) -> Option<u64>
+    ensures { specs.SomeIf result (balance + amount < 2 ^ 64) (balance + amount) }
+{
+    balance.checked_add(amount)
+}

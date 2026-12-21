@@ -1,0 +1,37 @@
+//! Unproved adapter harness for cross-language comparison.
+//! Reads lines of: last cash units seq side qty gross fee
+//! Writes lines of: ok|reject last cash units
+
+use spot_ledger::{Fill, State, step};
+
+#[unconfined]
+fn main() -> u8 {
+    let stdin = std::io::stdin();
+    let mut line = String::new();
+    loop {
+        line = String::new();
+        if stdin.read_line(&mut line).is_err() || line.is_empty() {
+            break;
+        }
+        let mut fields = line.split_ascii_whitespace();
+        let last = fields.next().unwrap().parse::<u64>().unwrap();
+        let cash = fields.next().unwrap().parse::<u64>().unwrap();
+        let units = fields.next().unwrap().parse::<u64>().unwrap();
+        let seq = fields.next().unwrap().parse::<u64>().unwrap();
+        let side = fields.next().unwrap();
+        let qty = fields.next().unwrap().parse::<u64>().unwrap();
+        let gross = fields.next().unwrap().parse::<u64>().unwrap();
+        let fee = fields.next().unwrap().parse::<u64>().unwrap();
+        let state = State { last, cash, units };
+        if side == "BUY" || side == "SELL" {
+            let fill = Fill { seq, buy: side == "BUY", qty, gross, fee };
+            match step(&state, &fill) {
+                Some(after) => println!("ok {} {} {}", after.last, after.cash, after.units),
+                None => println!("reject {} {} {}", state.last, state.cash, state.units),
+            }
+        } else {
+            println!("reject {} {} {}", state.last, state.cash, state.units);
+        }
+    }
+    0
+}
