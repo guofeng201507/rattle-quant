@@ -13,7 +13,7 @@ This is an independent, public research project. All committed inputs are synthe
 | P0b.4 | Frozen replay adapter comparison | A private, read-only exporter feeds a whole normalized batch to an isolated Rattle process; per-event differences and completeness manifest are reported; missing or truncated input is never green; default off and manual offline trigger only | `incomplete` (public batch runner `passed`; private exporter pending) |
 | P0c.1 | Time visibility reference | UTC boundary, close and actual availability checks, gaps without backfill, weekly schedules and future-bar leak detection pass synthetic tests | `passed` |
 | P0c.2 | Time visibility proof and private alignment | Selector properties are machine-checked or scope is explicitly marked unsupported; private decision traces are compared, including decision totals, entry counts and truncation flags | `incomplete` (selector proof `passed`; private trace alignment pending) |
-| P1 | Execution accounting expansion | Fees, slippage and order-quantity conservation first; then offline limit, partial fill, cancellation and risk-limit checks | `planned` |
+| P1 | Execution accounting expansion | Fees, slippage and order-quantity conservation first; then offline limit, partial fill, cancellation and risk-limit checks | `incomplete` (execution accounting v0.1 `passed`; limit, cancellation and risk-limit checks pending) |
 
 ## Near-term plan
 
@@ -24,6 +24,7 @@ This is an independent, public research project. All committed inputs are synthe
 5. ~~Build the generic whole-batch comparison runner with completeness manifest and manual offline trigger.~~ (done; private read-only exporter and private frozen batches remain outside this repository).
 6. ~~Reproduce the build in a clean clone with a fresh Bazel output root.~~ (done on the same host; 102 actions, 326.2 s, all comparisons zero differences). A second host remains pending.
 7. Compare private time decision traces (decision totals, entry counts and truncation flags) outside this repository; keep only generic specs and synthetic checks public.
+8. ~~Freeze execution accounting v0.1 in [SPEC_EXEC.md](SPEC_EXEC.md) with order-quantity conservation, fee accumulation and reference-price slippage; add the JavaScript reference, 17 fixtures, 13,824 small-domain checks, 72 malformed-input checks, the Rattle step contract, 3 AnTT conservation theorems and 13,841 cross-language comparisons.~~ (done; zero differences). The remaining P1 scope is offline limit prices, partial fills, cancellations/amendments and risk limits.
 
 ## Public and private boundary
 

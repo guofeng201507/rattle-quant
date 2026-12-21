@@ -4,7 +4,7 @@
 
 An open-source research project by [SharkQuant](https://sharkv2.com/) exploring financial accounting with [Rattle and AnTT](https://github.com/anthropics/rattle). Independent of Anthropic.
 
-[Ledger contract](SPEC.md) · [Cost and realized P&L](SPEC_COST.md) · [Time visibility](SPEC_TIME.md) · [Roadmap](ROADMAP.md) · [Evidence](EVIDENCE.md) · [Test vectors](vectors.json) · [Cost vectors](vectors-cost.json) · [Rattle prototype](rattle/src/lib.rt) · [中文](README.zh-CN.md)
+[Ledger contract](SPEC.md) · [Cost and realized P&L](SPEC_COST.md) · [Time visibility](SPEC_TIME.md) · [Execution accounting](SPEC_EXEC.md) · [Roadmap](ROADMAP.md) · [Evidence](EVIDENCE.md) · [Test vectors](vectors.json) · [Cost vectors](vectors-cost.json) · [Execution vectors](vectors-exec.json) · [Rattle prototype](rattle/src/lib.rt) · [中文](README.zh-CN.md)
 
 ## A trade at the integer limit
 
@@ -40,6 +40,10 @@ The [v0.2 contract](SPEC_COST.md) adds total cost basis (buy fees included) and 
 
 The [time visibility model](SPEC_TIME.md) selects only bars that have closed and are actually available by the UTC decision boundary, without filling gaps from later bars. Run `node visibility-checks.mjs` for the 24 synthetic cases, or `node test.mjs` for both ledger and visibility checks.
 
+## Execution accounting
+
+The [execution accounting v0.1 contract](SPEC_EXEC.md) covers aggregate fills for one order: order-quantity conservation, cumulative fees and slippage relative to a fixed reference price. Run `node test.mjs` for the 17 execution fixtures, 13,824 small-domain cases and malformed-input checks, or `node compare-exec.mjs` after building the Rattle harness for 13,841 cross-language comparisons. Limit prices, partial-fill generation, cancellations and risk limits remain follow-up work.
+
 ## Evidence and limits
 
 | Component | Current evidence |
@@ -51,7 +55,9 @@ The [time visibility model](SPEC_TIME.md) selects only bars that have closed and
 | Rattle cost ledger | Full proved build passes; 13,856 synthetic step comparisons against the JS reference with zero differences through an unproved harness |
 | Rattle time visibility | Full proved build passes; `boundary` and `is_visible` contracts plus 16 AnTT selector theorems (monotonicity, equality visibility, cutoff equivalence, latest selection and non-visible non-interference) |
 | Whole-batch runner (public) | 23 synthetic checks via `node batch-checks.mjs`: valid batch zero differences through Rattle harness; missing, truncated, manifest-mismatched or truncated-output input never passes; manual `--offline` CLI trigger required |
-| AnTT | Machine-checked single-step `step` contracts for v0.1 and v0.2, 14 replay sequence theorems (accepted-prefix decomposition, sequence increment, first-rejection uniqueness/stability and exact pre-rejection state), and minimal balance contract; a deliberately false postcondition was rejected |
+| JavaScript execution reference | 17 fixtures, 13,824 small-domain cases, 72 malformed inputs and replay/first-rejection checks |
+| Rattle execution ledger | Full proved build passes; 13,841 synthetic step comparisons against the JS reference with zero differences through an unproved harness; 3 AnTT conservation theorems |
+| AnTT | Machine-checked single-step `step` contracts for v0.1, v0.2 and execution accounting, 14 replay sequence theorems (accepted-prefix decomposition, sequence increment, first-rejection uniqueness/stability and exact pre-rejection state), 3 execution conservation theorems, and minimal balance contract; a deliberately false postcondition was rejected |
 
 Rattle selector properties are machine-checked; private decision-trace alignment and the private read-only exporter are not complete, and adapters and wire decoding are outside the proof boundary. See [EVIDENCE.md](EVIDENCE.md) for exact scope, hashes, build commands, timings and uncovered items. The model accepts already executed fills for one spot pair. It cannot establish that a fill was realistic, a fee was quoted correctly or a strategy will make money. The time selector does not stop an arbitrary strategy from bypassing its data entry point. Use synthetic inputs for research only. See the upstream [trust assumptions](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
 

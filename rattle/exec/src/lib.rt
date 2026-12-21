@@ -1,0 +1,81 @@
+//! Execution accounting v0.1: aggregate fills for one order, conserving
+//! order quantity while accumulating gross, fees and reference notional.
+
+use core::marker::Model;
+
+#[derive(Drop)]
+#[total]
+pub struct State {
+    pub order_qty: u64,
+    pub buy: bool,
+    pub reference_price: u64,
+    pub filled_qty: u64,
+    pub gross: u64,
+    pub fees: u64,
+    pub reference_notional: u64,
+}
+
+impl Model for State {
+    ghost Value = { specs.ExecState };
+    ghost State = {
+        λ order_qty buy reference_price filled_qty gross fees reference_notional. record {
+            order_qty = order_qty;
+            buy = buy;
+            reference_price = reference_price;
+            filled_qty = filled_qty;
+            gross = gross;
+            fees = fees;
+            reference_notional = reference_notional;
+        }
+    };
+}
+
+#[derive(Drop)]
+#[total]
+pub struct Fill {
+    pub qty: u64,
+    pub gross: u64,
+    pub fee: u64,
+}
+
+impl Model for Fill {
+    ghost Value = { specs.ExecFill };
+    ghost Fill = { λ qty gross fee. record { qty = qty; gross = gross; fee = fee; } };
+}
+
+// None means rejection. On rejection the caller keeps its original state.
+#[total]
+pub fn step(s: &State, f: &Fill) -> Option<State>
+    ensures { specs.SomeIf result (specs.accepted s.now f.now) (specs.after s.now f.now) }
+{
+    let order_qty = s.order_qty;
+    let filled_qty = s.filled_qty;
+    let reference_price = s.reference_price;
+    let qty = f.qty;
+    if qty == 0 {
+        return None;
+    }
+    if f.gross == 0 {
+        return None;
+    }
+    if filled_qty > order_qty {
+        return None;
+    }
+    if qty > order_qty - filled_qty {
+        return None;
+    }
+    let Some(reference_value) = reference_price.checked_mul(qty) else { return None };
+    let Some(gross) = s.gross.checked_add(f.gross) else { return None };
+    let Some(fees) = s.fees.checked_add(f.fee) else { return None };
+    let Some(reference_notional) = s.reference_notional.checked_add(reference_value) else { return None };
+    let filled_after = filled_qty + qty;
+    Some(State {
+        order_qty,
+        buy: s.buy,
+        reference_price,
+        filled_qty: filled_after,
+        gross,
+        fees,
+        reference_notional,
+    })
+}

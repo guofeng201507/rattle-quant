@@ -1,0 +1,56 @@
+-- Execution accounting model v0.1: order-quantity conservation, fee
+-- accumulation, and slippage against a reference price (see SPEC_EXEC.md).
+
+pub from Rattle.core.specs.Numbers.Int use SomeIf
+from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌, ◌^◌
+from std.Bool use Bool, cond
+from std.Path use ◌≡◌
+
+pub record ExecState : Type 0 where
+  pub order_qty : ℕ
+  pub buy : Bool
+  pub reference_price : ℕ
+  pub filled_qty : ℕ
+  pub gross : ℕ
+  pub fees : ℕ
+  pub reference_notional : ℕ
+
+pub record ExecFill : Type 0 where
+  pub qty : ℕ
+  pub gross : ℕ
+  pub fee : ℕ
+
+abbrev pub accepted : (s : ExecState) → (f : ExecFill) → Type 0
+accepted s f =
+    (0 < f.qty)
+  × (0 < f.gross)
+  × (s.filled_qty ≤ s.order_qty)
+  × (s.filled_qty + f.qty ≤ s.order_qty)
+  × (s.gross + f.gross < 2 ^ 64)
+  × (s.fees + f.fee < 2 ^ 64)
+  × (s.reference_price * f.qty < 2 ^ 64)
+  × (s.reference_notional + s.reference_price * f.qty < 2 ^ 64)
+
+abbrev pub after : (s : ExecState) → (f : ExecFill) → ExecState
+after s f = record {
+  order_qty = s.order_qty;
+  buy = s.buy;
+  reference_price = s.reference_price;
+  filled_qty = s.filled_qty + f.qty;
+  gross = s.gross + f.gross;
+  fees = s.fees + f.fee;
+  reference_notional = s.reference_notional + s.reference_price * f.qty;
+}
+
+-- Quantity still open after the accumulated fills.
+abbrev pub remaining : (s : ExecState) → ℕ
+remaining s = s.order_qty - s.filled_qty
+
+-- Positive slippage is worse than the reference price for both sides.
+abbrev pub slippage : (s : ExecState) → ℤ
+slippage s =
+    cond s.buy
+      (pos s.gross -ℤ pos s.reference_notional)
+      (pos s.reference_notional -ℤ pos s.gross)

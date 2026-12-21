@@ -43,6 +43,17 @@ This file separates reproducible reference tests, cross-language comparisons, ma
   - `rattle/time/specs/Lib.antt`: `93eaeacc8eaef3ac51d3c735d38eb2b3f48fb22a4a5ca11d366d3735e26e3fbe`
   - `rattle/time/proofs/Lib.antt`: `d711d0e54896feb718b6860eaa551dbc6684ae329bd47683be164624f1993477`
   - `rattle/time/proofs/Visibility.antt`: `0c50ecbb63f7fc6815864e9858bc9b4f91a7264e9c61da9d13398d501cf4f308`
+  - `SPEC_EXEC.md`: `685d1d0ea5690b52a68dde3c452b525bdafea588cd68856d4965807063a4b0c4`
+  - `vectors-exec.json`: `c83992de3da9719fe124cd7f70c415b203ed6982cb37c0029b4ceb998e817123`
+  - `exec-ledger.mjs`: `6935bcce259c45ae4faa4f41dbce8f614a7de963df132fe34d7b9edaf8eae9d0`
+  - `exec-checks.mjs`: `1149265e2cfe53c13b04dbefd22bb12db9a81435ba48a90be8fe763b98047f15`
+  - `compare-exec.mjs`: `a3a6be5070dfa3416bf429e797e8fba37c9af0ef214dfee9156815c54d2ff38f`
+  - `test.mjs`: `07416859381dd72627529a168e3043f1885f5a85b598980d0dcc511a4a5eed75`
+  - `rattle/exec/src/lib.rt`: `6753e663288b1355942bb7adc60c3e147634446f9453f9e3eff36035ee1527df`
+  - `rattle/exec/specs/Lib.antt`: `cff30674565db9a0a2f6cc8d9408485f831c526a67e23e7889bafcff9a96e4ab`
+  - `rattle/exec/proofs/Lib.antt`: `e73671540686b75ca8ec094dfef16d7f40b20633f21980d61a3bca6360456b0b`
+  - `rattle/exec/proofs/Conservation.antt`: `9458081e1ffa2a871f9895992d10616d2a59b9f00bfab6725c949bcda6a7665d`
+  - `rattle/exec_harness/src/main.rt`: `29f7480e90fb5817051f9dd3aa732c3bab7872aff955a4d5a49b63100b0da545`
 
 ## P0a: toolchain and negative control
 
@@ -109,9 +120,18 @@ This file separates reproducible reference tests, cross-language comparisons, ma
   - `boundary_no_current`, `boundary_include_current`: the boundary is `clock` when the current period is excluded and `clock + drive` when included.
 - Status: `passed` for the mathematical selector model and the two Rattle function contracts. Private decision-trace alignment (decision totals, entry counts, truncation flags) is `incomplete`; the private adapter and traces remain outside this repository. End-to-end non-leakage still depends on withholding future data or mediating the data entry point.
 
+## P1: execution accounting v0.1
+
+- Contract in [SPEC_EXEC.md](SPEC_EXEC.md): state `[orderQty, side, referencePrice, filledQty, gross, fees, referenceNotional]`; fill `[qty, gross, fee]`. All numeric fields are unsigned 64-bit and `side` is `BUY` or `SELL`. Acceptance requires positive `qty` and fill `gross`, no overfill (`filledQty <= orderQty` and `filledQty + qty <= orderQty`), and 64-bit fit of cumulative `gross`, `fees`, per-fill reference value and cumulative `referenceNotional`. Rejection preserves the whole state.
+- JavaScript reference `exec-ledger.mjs` checked by `exec-checks.mjs`: 17 synthetic fixtures, replay and first-rejection checks, 72 malformed wire inputs, and 13,824 small-domain cases over the acceptance and update formulas, including remaining-quantity conservation and slippage sign for both sides. Status: `passed` for those synthetic inputs.
+- Machine-checked single-step contract in `rattle/exec/src/lib.rt`, with mathematical model in `rattle/exec/specs/Lib.antt`: `step` proves `SomeIf result (accepted s.now f.now) (after s.now f.now)` under `#[total]`, covering acceptance bounds and exact updates of all seven fields. Full proved build of `//rattle/exec:exec_ledger` completed with exit 0. Status: `passed`, scope one step transition. The default `auto` tactic closed the goals with no manual lemma file.
+- Machine-checked conservation theorems in `rattle/exec/proofs/Conservation.antt` (3 total): `accepted_remaining` (remaining quantity decreases by exactly the fill quantity), `filled_conserves_order` (filled plus remaining equals order quantity after acceptance), and `reference_notional_after` (exact reference-notional update). Status: `passed` for those three properties.
+- Cross-language comparison: `compare-exec.mjs` fed 17 fixtures and 13,824 small-domain cases (13,841 step calls) through the compiled Rattle `step` via the unproved `exec_harness`, comparing acceptance and all seven state fields with `exec-ledger.mjs`. Result: 0 differences, `firstDiff: null`, input digest `e88f8062cc389a07d2d581263211e52eda8f30a150c92c2561940d0f7d1fd724`. Status: `passed` for those synthetic inputs.
+- As in earlier ledgers, parsing/serialization, the harness and wire decoding are outside the proof boundary; an unknown side is rejected by the harness before conversion. The AnTT model defines slippage and the reference model computes it, but no AnTT theorem about slippage is claimed yet. Limit prices, partial-fill generation, cancellations, amendments, multi-order books and risk limits are not implemented (`incomplete` for the rest of P1).
+
 ## Not covered
 
-- Clean-environment reproduction: a fresh local clone with a fresh Bazel output root on the same host completed the full proved build (`//rattle:spot_ledger`, `//rattle/harness:ledger_harness`, `//rattle/cost:cost_ledger`, `//rattle/cost_harness:cost_harness`, `//rattle/time:time_visibility`) in 326.2 s (102 actions) with all Node checks, 7,374 + 13,856 cross-language comparisons and 23 batch checks passing. Status: `passed` for a fresh workspace on the same host; a second host remains `incomplete`.
+- Clean-environment reproduction: a fresh local clone with a fresh Bazel output root on the same host completed the full proved build (`//rattle:spot_ledger`, `//rattle/harness:ledger_harness`, `//rattle/cost:cost_ledger`, `//rattle/cost_harness:cost_harness`, `//rattle/time:time_visibility`) in 326.2 s (102 actions) with all Node checks, 7,374 + 13,856 cross-language comparisons and 23 batch checks passing. This run predates the P1 execution crate. Status: `passed` for a fresh workspace on the same host; a second host remains `incomplete`.
 - Private read-only exporter and private frozen batch / decision-trace comparison: `incomplete` (kept outside this repository).
 - Performance benchmarks or throughput claims: `unsupported`; no performance numbers are claimed.
 - Real market data, live trading, order matching, fees quoted by an exchange, or strategy profitability: out of scope.
@@ -134,4 +154,7 @@ bazel build //rattle/cost_harness:cost_harness --override_module=rattle="$RATTLE
 node compare-cost.mjs
 node batch-checks.mjs
 bazel build //rattle/time:time_visibility --override_module=rattle="$RATTLE"
+bazel build //rattle/exec:exec_ledger --override_module=rattle="$RATTLE"
+bazel build //rattle/exec_harness:exec_harness --override_module=rattle="$RATTLE"
+node compare-exec.mjs
 ```

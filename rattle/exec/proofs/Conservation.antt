@@ -1,0 +1,27 @@
+-- Conservation properties for execution accounting.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Conservation ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌≤◌
+from Rattle.exec_ledger.specs use
+    ExecFill, ExecState, accepted, after, remaining, slippage
+from std.Path use refl, ◌≡◌
+
+pub accepted_remaining : (s : ExecState) (f : ExecFill)
+    → accepted s f
+    → remaining (after s f) ≡ remaining s - f.qty
+accepted_remaining s f ok =
+    omega only ok
+
+pub filled_conserves_order : (s : ExecState) (f : ExecFill)
+    → accepted s f
+    → (after s f).filled_qty + remaining (after s f) ≡ (after s f).order_qty
+filled_conserves_order s f ok =
+    omega only ok
+
+pub reference_notional_after : (s : ExecState) (f : ExecFill)
+    → (after s f).reference_notional
+    ≡ s.reference_notional + s.reference_price * f.qty
+reference_notional_after s f =
+    refl

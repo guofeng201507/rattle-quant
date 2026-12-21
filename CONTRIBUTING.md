@@ -1,6 +1,6 @@
 # Contributing
 
-Use synthetic data only. Never include credentials, brokerage records or proprietary datasets. Run `node test.mjs` and include a minimal regression vector when changing behavior. For the public whole-batch runner, build `//rattle/cost_harness:cost_harness` and run `node batch-checks.mjs`; private exporters and batches must stay outside this repository. Preserve the opening three example rows in vectors.json. Append new cases and update the evidence counts in both READMEs and [EVIDENCE.md](EVIDENCE.md).
+Use synthetic data only. Never include credentials, brokerage records or proprietary datasets. Run `node test.mjs` and include a minimal regression vector when changing behavior. For the public whole-batch runner, build `//rattle/cost_harness:cost_harness` and run `node batch-checks.mjs`; for execution accounting, build `//rattle/exec_harness:exec_harness` and run `node compare-exec.mjs`. Private exporters and batches must stay outside this repository. Preserve the opening three example rows in vectors.json. Append new cases and update the evidence counts in both READMEs and [EVIDENCE.md](EVIDENCE.md).
 
 ## Proof plan
 

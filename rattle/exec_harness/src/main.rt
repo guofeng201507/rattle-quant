@@ -1,0 +1,74 @@
+//! Unproved adapter harness for execution-ledger cross-language comparison.
+//! Reads lines of: order_qty side reference_price filled_qty gross fees reference_notional qty gross fee
+//! Writes lines of: ok|reject order_qty side reference_price filled_qty gross fees reference_notional
+
+use exec_ledger::{Fill, State, step};
+
+#[unconfined]
+fn main() -> u8 {
+    let stdin = std::io::stdin();
+    let mut line = String::new();
+    loop {
+        line = String::new();
+        if stdin.read_line(&mut line).is_err() || line.is_empty() {
+            break;
+        }
+        let mut fields = line.split_ascii_whitespace();
+        let order_qty = fields.next().unwrap().parse::<u64>().unwrap();
+        let side = fields.next().unwrap();
+        let reference_price = fields.next().unwrap().parse::<u64>().unwrap();
+        let filled_qty = fields.next().unwrap().parse::<u64>().unwrap();
+        let gross = fields.next().unwrap().parse::<u64>().unwrap();
+        let fees = fields.next().unwrap().parse::<u64>().unwrap();
+        let reference_notional = fields.next().unwrap().parse::<u64>().unwrap();
+        let qty = fields.next().unwrap().parse::<u64>().unwrap();
+        let fill_gross = fields.next().unwrap().parse::<u64>().unwrap();
+        let fee = fields.next().unwrap().parse::<u64>().unwrap();
+        let state = State {
+            order_qty,
+            buy: side == "BUY",
+            reference_price,
+            filled_qty,
+            gross,
+            fees,
+            reference_notional,
+        };
+        if side == "BUY" || side == "SELL" {
+            let fill = Fill { qty, gross: fill_gross, fee };
+            match step(&state, &fill) {
+                Some(after) => println!(
+                    "ok {} {} {} {} {} {} {}",
+                    after.order_qty,
+                    if after.buy { "BUY" } else { "SELL" },
+                    after.reference_price,
+                    after.filled_qty,
+                    after.gross,
+                    after.fees,
+                    after.reference_notional
+                ),
+                None => println!(
+                    "reject {} {} {} {} {} {} {}",
+                    state.order_qty,
+                    if state.buy { "BUY" } else { "SELL" },
+                    state.reference_price,
+                    state.filled_qty,
+                    state.gross,
+                    state.fees,
+                    state.reference_notional
+                ),
+            }
+        } else {
+            println!(
+                "reject {} {} {} {} {} {} {}",
+                state.order_qty,
+                side,
+                state.reference_price,
+                state.filled_qty,
+                state.gross,
+                state.fees,
+                state.reference_notional
+            );
+        }
+    }
+    0
+}
