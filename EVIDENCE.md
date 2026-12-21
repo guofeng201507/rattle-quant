@@ -36,6 +36,10 @@ This file separates reproducible reference tests, cross-language comparisons, ma
   - `rattle/cost/proofs/Lib.antt`: `9d97d56ce767675bdaa6b051916f03219de191ad14565b0d9bc2338cc6b38182`
   - `rattle/cost/proofs/Replay.antt`: `884cc9e15443bd8aa7e83325fbced323a5de1d425e642d0df00b5d32bdd38d1a`
   - `rattle/cost_harness/src/main.rt`: `010d4d5606e9a3bc5eb3d7f71c777fa1f4e820ba4ceb752e48aa8ae77776c6a6`
+  - `rattle/time/src/lib.rt`: `262adb3b2d1e9d91bc7cb2f206b2f8d4623dae96e18575bae1462b03678ad6de`
+  - `rattle/time/specs/Lib.antt`: `93eaeacc8eaef3ac51d3c735d38eb2b3f48fb22a4a5ca11d366d3735e26e3fbe`
+  - `rattle/time/proofs/Lib.antt`: `d711d0e54896feb718b6860eaa551dbc6684ae329bd47683be164624f1993477`
+  - `rattle/time/proofs/Visibility.antt`: `0c50ecbb63f7fc6815864e9858bc9b4f91a7264e9c61da9d13398d501cf4f308`
 
 ## P0a: toolchain and negative control
 
@@ -80,7 +84,21 @@ This file separates reproducible reference tests, cross-language comparisons, ma
 ## P0c: time visibility
 
 - `visibility.mjs` implements the UTC open-time boundary, fixed-period close cutoff, actual `availableAt` check, gap handling, and weekly schedule. `visibility-checks.mjs` runs 24 synthetic cases covering `1m`, `1h`, `4h`, `1d`, equality at close and availability, cross-day/cross-year, gaps without backfill, weekly bars and weekly driving schedule, delayed availability, malformed inputs, and future-bar injection with a leak detector. Status: `passed` for those synthetic cases.
-- Selector-level property only: `cutoff`/visibility tests cannot establish that an arbitrary strategy never bypasses the data entry point. Stock calendars, revised data, and external publication schedules are not modeled beyond the explicit `availableAt` field. No AnTT proof exists for catalog selection yet (`incomplete` for that proof; the caveat is documented in `SPEC_TIME.md`).
+- Selector-level property only: `cutoff`/visibility tests cannot establish that an arbitrary strategy never bypasses the data entry point. Stock calendars, revised data, and external publication schedules are not modeled beyond the explicit `availableAt` field. The selector-level Rattle contracts and AnTT theorems are in the P0c.2 section below.
+
+## P0c.2: time visibility proof and private alignment
+
+- Rattle implementation in `rattle/time/src/lib.rt`, mathematical model in `rattle/time/specs/Lib.antt`: `boundary` proves the conditional decision boundary and `is_visible` proves `(result ≡ true) ↔ Visible bar boundary period` under the timestamp/period fit preconditions. Full proved build of `//rattle/time:time_visibility` completed with exit 0.
+- Machine-checked selector theorems in `rattle/time/proofs/Visibility.antt` (16 total):
+  - `visible_closed`, `visible_available`: visibility implies both the close and actual-availability bounds.
+  - `visible_monotone`: visibility is monotone in the decision boundary.
+  - `equality_visible`: equality at both close and availability counts as visible.
+  - `visible_implies_cutoff`, `cutoff_implies_visible`: for `P ≤ B`, visibility is equivalent to `open ≤ B - P` and `available ≤ B`.
+  - `all_visible_at`, `selected_visible`: every listed visible bar is visible and a selected bar is visible.
+  - `selected_latest`, `selected_unique_open`: a selected bar has the latest open among visible bars; any two selections have the same open time.
+  - `select_latest_prepend`, `nonvisible_ignored`, `no_visible_not_selects`, `no_visible_prepend`: prepending a non-visible bar does not change a valid selection, and a list with no visible bar has no selection.
+  - `boundary_no_current`, `boundary_include_current`: the boundary is `clock` when the current period is excluded and `clock + drive` when included.
+- Status: `passed` for the mathematical selector model and the two Rattle function contracts. Private decision-trace alignment (decision totals, entry counts, truncation flags) is `incomplete`; the private adapter and traces remain outside this repository. End-to-end non-leakage still depends on withholding future data or mediating the data entry point.
 
 ## Not covered
 
@@ -104,4 +122,5 @@ node compare.mjs
 bazel build //rattle/cost:cost_ledger --override_module=rattle="$RATTLE"
 bazel build //rattle/cost_harness:cost_harness --override_module=rattle="$RATTLE"
 node compare-cost.mjs
+bazel build //rattle/time:time_visibility --override_module=rattle="$RATTLE"
 ```

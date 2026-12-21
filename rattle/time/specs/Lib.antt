@@ -1,0 +1,41 @@
+-- Time visibility model for fixed-period UTC bars (see SPEC_TIME.md).
+-- Timestamps are integer seconds. `available` is the actual availability time,
+-- with an omitted availableAt normalized to open + period.
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌≤◌
+from std.Bool use Bool, cond
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+pub record Bar : Type 0 where
+  pub opens : ℕ
+  pub available : ℕ
+
+abbrev pub boundary : (clock drive : ℕ) → (includeCurrent : Bool) → ℕ
+boundary clock drive includeCurrent = clock + cond includeCurrent drive 0
+
+abbrev pub cutoff : (boundary period : ℕ) → ℕ
+cutoff boundary period = boundary - period
+
+abbrev pub Visible : (b : Bar) → (boundary period : ℕ) → Type 0
+Visible b boundary period = (b.opens + period ≤ boundary) × (b.available ≤ boundary)
+
+abbrev pub HasAt : (bs : List Bar) → (i : ℕ) → (b : Bar) → Type 0
+HasAt [] _ _ = ⊥
+HasAt (x ∷ bs) zero b = b ≡ x
+HasAt (x ∷ bs) (suc i) b = HasAt bs i b
+
+abbrev pub AllVisible : (bs : List Bar) → (B P : ℕ) → Type 0
+AllVisible [] B P = Unit {0}
+AllVisible (b ∷ bs) B P = Visible b B P × AllVisible bs B P
+
+abbrev pub NoVisible : (bs : List Bar) → (B P : ℕ) → Type 0
+NoVisible bs B P = (i : ℕ) (b : Bar) → HasAt bs i b → ¬ Visible b B P
+
+-- A selected bar is present, visible, and has the latest open among visible bars.
+abbrev pub SelectsLatest : (bs : List Bar) → (B P : ℕ) → (chosen : Bar) → Type 0
+SelectsLatest bs B P chosen =
+    (i : ℕ)
+  × HasAt bs i chosen
+  × Visible chosen B P
+  × ((j : ℕ) (other : Bar) → HasAt bs j other → Visible other B P → other.opens ≤ chosen.opens)

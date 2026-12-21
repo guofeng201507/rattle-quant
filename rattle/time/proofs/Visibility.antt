@@ -1,0 +1,137 @@
+-- Selector properties for the time visibility model.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Visibility ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.time_visibility.specs use
+    AllVisible, Bar, HasAt, NoVisible, SelectsLatest, Visible, boundary, cutoff
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌≡◌
+
+pub visible_closed : (b : Bar) (B P : ℕ)
+    → Visible b B P
+    → b.opens + P ≤ B
+visible_closed b B P v =
+    let (closed, _) = v in
+    closed
+
+pub visible_available : (b : Bar) (B P : ℕ)
+    → Visible b B P
+    → b.available ≤ B
+visible_available b B P v =
+    let (_, available) = v in
+    available
+
+pub visible_monotone : (b : Bar) (B1 B2 P : ℕ)
+    → B1 ≤ B2
+    → Visible b B1 P
+    → Visible b B2 P
+visible_monotone b B1 B2 P le (closed, available) =
+    (omega only (closed, le), omega only (available, le))
+
+pub equality_visible : (b : Bar) (B P : ℕ)
+    → b.opens + P ≡ B
+    → b.available ≡ B
+    → Visible b B P
+equality_visible b B P closed same_available =
+    (omega only closed, omega only same_available)
+
+pub visible_implies_cutoff : (b : Bar) (B P : ℕ)
+    → P ≤ B
+    → Visible b B P
+    → (b.opens ≤ B - P) × (b.available ≤ B)
+visible_implies_cutoff b B P le (closed, available) =
+    (omega only (closed, le), available)
+
+pub cutoff_implies_visible : (b : Bar) (B P : ℕ)
+    → P ≤ B
+    → b.opens ≤ B - P
+    → b.available ≤ B
+    → Visible b B P
+cutoff_implies_visible b B P le open_le available_le =
+    (omega only (open_le, le), available_le)
+
+pub all_visible_at : (bs : List Bar) (B P i : ℕ) (b : Bar)
+    → AllVisible bs B P
+    → HasAt bs i b
+    → Visible b B P
+all_visible_at [] B P i b all found = absurd found
+all_visible_at (x ∷ xs) B P zero b (visible_x, _) found =
+    subst (λ y. Visible y B P) (sym found) visible_x
+all_visible_at (x ∷ xs) B P (suc i) b (_, rest) found =
+    all_visible_at xs B P i b rest found
+
+pub selected_visible : (bs : List Bar) (B P : ℕ) (chosen : Bar)
+    → SelectsLatest bs B P chosen
+    → Visible chosen B P
+selected_visible bs B P chosen sel =
+    let (i, at, visible, latest) = sel in
+    visible
+
+pub selected_latest : (bs : List Bar) (B P : ℕ) (chosen other : Bar) (j : ℕ)
+    → SelectsLatest bs B P chosen
+    → HasAt bs j other
+    → Visible other B P
+    → other.opens ≤ chosen.opens
+selected_latest bs B P chosen other j sel at visible =
+    let (i, chosen_at, chosen_visible, latest) = sel in
+    latest j other at visible
+
+pub selected_unique_open : (bs : List Bar) (B P : ℕ) (c1 c2 : Bar)
+    → SelectsLatest bs B P c1
+    → SelectsLatest bs B P c2
+    → c1.opens ≡ c2.opens
+selected_unique_open bs B P c1 c2 s1 s2 =
+    let (i1, at1, visible1, latest1) = s1 in
+    let (i2, at2, visible2, latest2) = s2 in
+    omega only (latest1 i2 c2 at2 visible2, latest2 i1 c1 at1 visible1)
+
+pub select_latest_prepend : (bs : List Bar) (B P : ℕ) (extra chosen : Bar)
+    → ¬ Visible extra B P
+    → ((j : ℕ) (other : Bar) → HasAt bs j other → Visible other B P → other.opens ≤ chosen.opens)
+    → (j : ℕ) (other : Bar) → HasAt (extra ∷ bs) j other
+    → Visible other B P
+    → other.opens ≤ chosen.opens
+select_latest_prepend bs B P extra chosen not_visible latest zero other at visible =
+    absurd (subst (λ x. ¬ Visible x B P) (sym at) not_visible visible)
+select_latest_prepend bs B P extra chosen not_visible latest (suc j) other at visible =
+    latest j other at visible
+
+pub nonvisible_ignored : (bs : List Bar) (B P : ℕ) (extra chosen : Bar)
+    → ¬ Visible extra B P
+    → SelectsLatest bs B P chosen
+    → SelectsLatest (extra ∷ bs) B P chosen
+nonvisible_ignored bs B P extra chosen not_visible sel =
+    let (i, at, visible, latest) = sel in
+    ( suc i
+    , at
+    , visible
+    , select_latest_prepend bs B P extra chosen not_visible latest
+    )
+
+pub no_visible_not_selects : (bs : List Bar) (B P : ℕ) (chosen : Bar)
+    → NoVisible bs B P
+    → SelectsLatest bs B P chosen
+    → ⊥
+no_visible_not_selects bs B P chosen none sel =
+    let (i, at, visible, latest) = sel in
+    none i chosen at visible
+
+pub no_visible_prepend : (bs : List Bar) (B P : ℕ) (extra : Bar)
+    → NoVisible bs B P
+    → ¬ Visible extra B P
+    → NoVisible (extra ∷ bs) B P
+no_visible_prepend bs B P extra none not_extra zero other at visible =
+    subst (λ x. ¬ Visible x B P) (sym at) not_extra visible
+no_visible_prepend bs B P extra none not_extra (suc j) other at visible =
+    none j other at visible
+
+pub boundary_no_current : (clock drive : ℕ)
+    → boundary clock drive false ≡ clock
+boundary_no_current clock drive = omega
+
+pub boundary_include_current : (clock drive : ℕ)
+    → boundary clock drive true ≡ clock + drive
+boundary_include_current clock drive = omega

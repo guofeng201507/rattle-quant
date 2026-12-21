@@ -1,0 +1,43 @@
+//! Experimental port of the time visibility selector (SPEC_TIME.md).
+//! The caller validates timestamps and periods before calling these functions.
+
+use core::marker::Model;
+
+#[derive(Drop)]
+#[total]
+pub struct Bar {
+    pub opens: u64,
+    pub available: u64,
+}
+
+impl Model for Bar {
+    ghost Value = { specs.Bar };
+    ghost Bar = { λ opens available. record { opens = opens; available = available } };
+}
+
+#[total]
+pub fn boundary(clock: u64, drive_period: u64, include_current: bool) -> u64
+    requires { clock + drive_period < 2 ^ 64 }
+    ensures { result ≡ specs.boundary clock drive_period include_current }
+{
+    if include_current {
+        clock + drive_period
+    } else {
+        clock
+    }
+}
+
+#[total]
+pub fn is_visible(bar: &Bar, boundary: u64, period: u64) -> bool
+    requires { bar.now.opens + period < 2 ^ 64 }
+    ensures { (result ≡ true) ↔ specs.Visible bar.now boundary period }
+{
+    let opens = bar.opens;
+    let available = bar.available;
+    let close = opens + period;
+    if close <= boundary {
+        available <= boundary
+    } else {
+        false
+    }
+}
