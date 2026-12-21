@@ -48,12 +48,22 @@ This file separates reproducible reference tests, cross-language comparisons, ma
   - `exec-ledger.mjs`: `6935bcce259c45ae4faa4f41dbce8f614a7de963df132fe34d7b9edaf8eae9d0`
   - `exec-checks.mjs`: `1149265e2cfe53c13b04dbefd22bb12db9a81435ba48a90be8fe763b98047f15`
   - `compare-exec.mjs`: `a3a6be5070dfa3416bf429e797e8fba37c9af0ef214dfee9156815c54d2ff38f`
-  - `test.mjs`: `07416859381dd72627529a168e3043f1885f5a85b598980d0dcc511a4a5eed75`
+  - `test.mjs`: `ba7c1b60ac460d24982d1cc1cd9c19851bc181ec146fb77138016b4667eebcc7`
   - `rattle/exec/src/lib.rt`: `6753e663288b1355942bb7adc60c3e147634446f9453f9e3eff36035ee1527df`
   - `rattle/exec/specs/Lib.antt`: `cff30674565db9a0a2f6cc8d9408485f831c526a67e23e7889bafcff9a96e4ab`
   - `rattle/exec/proofs/Lib.antt`: `e73671540686b75ca8ec094dfef16d7f40b20633f21980d61a3bca6360456b0b`
   - `rattle/exec/proofs/Conservation.antt`: `9458081e1ffa2a871f9895992d10616d2a59b9f00bfab6725c949bcda6a7665d`
   - `rattle/exec_harness/src/main.rt`: `29f7480e90fb5817051f9dd3aa732c3bab7872aff955a4d5a49b63100b0da545`
+  - `SPEC_ORDER.md`: `6e9528cfaaf7547c1830cbb2a8fdd5d39f17c685f5617b4a9e0f90bf6be592c8`
+  - `vectors-order.json`: `74421baaee8735391ced1d5fa4692830b5a3e9cec1aa492579185a24538945cf`
+  - `order-ledger.mjs`: `4294177109aca559a33828ebe9231a57e41124ebdd078e189589136450ffa016`
+  - `order-checks.mjs`: `3370ba2c066c3a69d596b2529f601f1c6fbbf5f75af622d8939ba47bb47f4256`
+  - `compare-order.mjs`: `86d2c38ccbca6bbc427fa2db2020c0202d8dc00b10a45999b773e65e7cdd82b9`
+  - `rattle/order/src/lib.rt`: `c4253805004484d4c1a007f5df902231a0b65673d033b2f61b6d36987e4dbcb5`
+  - `rattle/order/specs/Lib.antt`: `e8ce7bf394abd4bbc958a498a14181cf6ed028dba17422f6803bd99e4ba04854`
+  - `rattle/order/proofs/Lib.antt`: `e73671540686b75ca8ec094dfef16d7f40b20633f21980d61a3bca6360456b0b`
+  - `rattle/order/proofs/Conservation.antt`: `6020fffe15e1c84475bf704183252144aa29dc0e74fdabb1112b9c6fa18dc08c`
+  - `rattle/order_harness/src/main.rt`: `f95becfb99b6dfc56ee6fd61bf53b95b446204b58da20df9ba481a62e21e4912`
 
 ## P0a: toolchain and negative control
 
@@ -129,9 +139,18 @@ This file separates reproducible reference tests, cross-language comparisons, ma
 - Cross-language comparison: `compare-exec.mjs` fed 17 fixtures and 13,824 small-domain cases (13,841 step calls) through the compiled Rattle `step` via the unproved `exec_harness`, comparing acceptance and all seven state fields with `exec-ledger.mjs`. Result: 0 differences, `firstDiff: null`, input digest `e88f8062cc389a07d2d581263211e52eda8f30a150c92c2561940d0f7d1fd724`. Status: `passed` for those synthetic inputs.
 - As in earlier ledgers, parsing/serialization, the harness and wire decoding are outside the proof boundary; an unknown side is rejected by the harness before conversion. The AnTT model defines slippage and the reference model computes it, but no AnTT theorem about slippage is claimed yet. Limit prices, partial-fill generation, cancellations, amendments, multi-order books and risk limits are not implemented (`incomplete` for the rest of P1).
 
+## P1: offline order lifecycle v0.1
+
+- Contract in [SPEC_ORDER.md](SPEC_ORDER.md): state `[orderQty, side, limitPrice, referencePrice, filledQty, gross, fees, referenceNotional, maxNotional, cancelled]`; fill `[qty, gross, fee]`. Acceptance requires an uncancelled order, positive `qty` and fill `gross`, no overfill (partial fills allowed), buy `gross <= limitPrice * qty` or sell `gross >= limitPrice * qty`, cumulative gross `<= maxNotional`, and 64-bit fit of all intermediate and cumulative values. Cancellation requires an uncancelled order with `filledQty < orderQty` and sets `cancelled` to `true`; otherwise it is rejected with the state unchanged.
+- JavaScript reference `order-ledger.mjs` checked by `order-checks.mjs`: 21 fill fixtures, 7 cancellation fixtures, replay/first-rejection checks, 95 malformed wire inputs, 62,208 fill small-domain cases and 36 cancellation domain cases. Status: `passed` for those synthetic inputs.
+- Machine-checked contracts in `rattle/order/src/lib.rt`, with mathematical model in `rattle/order/specs/Lib.antt`: `step` proves `SomeIf result (Accepted s.now f.now) (after s.now f.now)` and `cancel` proves `SomeIf result (CancelAccepted s.now) (cancelAfter s.now)` under `#[total]`. Full proved build of `//rattle/order:order_ledger` completed with exit 0. Status: `passed`, scope one-step fill and cancellation transitions.
+- Machine-checked theorems in `rattle/order/proofs/Conservation.antt` (6 total): `accepted_remaining`, `filled_conserves_order`, `risk_limit_after`, `reference_notional_after`, `cancel_closes_remaining` and `cancel_preserves_fills`. Status: `passed` for those six properties.
+- Cross-language comparison: `compare-order.mjs` fed 21 fill fixtures, 7 cancellation fixtures, 62,208 fill small-domain cases and 36 cancellation domain cases (62,272 comparisons) through the compiled Rattle `step` and `cancel` via the unproved `order_harness`, comparing acceptance and all ten state fields with `order-ledger.mjs`. Result: 0 differences, `firstDiff: null`, input digest `891bbf07d27385da2f43befb5f9902bcce3c90a2f389d6d12f66b00b6022341e`. Status: `passed` for those synthetic inputs.
+- As in earlier crates, parsing/serialization, the harness and wire decoding are outside the proof boundary; an unknown side is rejected by the harness before conversion. Slippage is defined in the model and checked by the reference but has no dedicated AnTT theorem here. `maxNotional` is a per-order gross notional cap only; amendments, multiple orders, position/account risk and settlement are not modeled.
+
 ## Not covered
 
-- Clean-environment reproduction: a fresh local clone with a fresh Bazel output root on the same host completed the full proved build (`//rattle:spot_ledger`, `//rattle/harness:ledger_harness`, `//rattle/cost:cost_ledger`, `//rattle/cost_harness:cost_harness`, `//rattle/time:time_visibility`) in 326.2 s (102 actions) with all Node checks, 7,374 + 13,856 cross-language comparisons and 23 batch checks passing. This run predates the P1 execution crate. Status: `passed` for a fresh workspace on the same host; a second host remains `incomplete`.
+- Clean-environment reproduction: a fresh local clone with a fresh Bazel output root on the same host completed the full proved build (`//rattle:spot_ledger`, `//rattle/harness:ledger_harness`, `//rattle/cost:cost_ledger`, `//rattle/cost_harness:cost_harness`, `//rattle/time:time_visibility`) in 326.2 s (102 actions) with all Node checks, 7,374 + 13,856 cross-language comparisons and 23 batch checks passing. This run predates the P1 execution and order crates. Status: `passed` for a fresh workspace on the same host; a second host remains `incomplete`.
 - Private read-only exporter and private frozen batch / decision-trace comparison: `incomplete` (kept outside this repository).
 - Performance benchmarks or throughput claims: `unsupported`; no performance numbers are claimed.
 - Real market data, live trading, order matching, fees quoted by an exchange, or strategy profitability: out of scope.
@@ -157,4 +176,7 @@ bazel build //rattle/time:time_visibility --override_module=rattle="$RATTLE"
 bazel build //rattle/exec:exec_ledger --override_module=rattle="$RATTLE"
 bazel build //rattle/exec_harness:exec_harness --override_module=rattle="$RATTLE"
 node compare-exec.mjs
+bazel build //rattle/order:order_ledger --override_module=rattle="$RATTLE"
+bazel build //rattle/order_harness:order_harness --override_module=rattle="$RATTLE"
+node compare-order.mjs
 ```

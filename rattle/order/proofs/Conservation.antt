@@ -1,0 +1,44 @@
+-- Conservation and lifecycle properties for offline orders.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Conservation ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌≤◌
+from Rattle.order_ledger.specs use
+    Accepted, CancelAccepted, OrderFill, OrderState, after, cancelAfter, open_remaining, remaining
+from std.Path use refl, ◌≡◌
+
+pub accepted_remaining : (s : OrderState) (f : OrderFill)
+    → Accepted s f
+    → remaining (after s f) ≡ remaining s - f.qty
+accepted_remaining s f ok =
+    omega only ok
+
+pub filled_conserves_order : (s : OrderState) (f : OrderFill)
+    → Accepted s f
+    → (after s f).filled_qty + remaining (after s f) ≡ (after s f).order_qty
+filled_conserves_order s f ok =
+    omega only ok
+
+pub risk_limit_after : (s : OrderState) (f : OrderFill)
+    → Accepted s f
+    → (after s f).gross ≤ (after s f).max_notional
+risk_limit_after s f ok =
+    omega only ok
+
+pub reference_notional_after : (s : OrderState) (f : OrderFill)
+    → (after s f).reference_notional
+    ≡ s.reference_notional + s.reference_price * f.qty
+reference_notional_after s f =
+    refl
+
+pub cancel_closes_remaining : (s : OrderState)
+    → CancelAccepted s
+    → open_remaining (cancelAfter s) ≡ 0
+cancel_closes_remaining s ok =
+    refl
+
+pub cancel_preserves_fills : (s : OrderState)
+    → (cancelAfter s).filled_qty ≡ s.filled_qty
+cancel_preserves_fills s =
+    refl

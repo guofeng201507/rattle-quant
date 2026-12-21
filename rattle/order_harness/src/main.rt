@@ -1,0 +1,138 @@
+//! Unproved adapter harness for offline order cross-language comparison.
+//! Fill line: F order_qty side limit_price reference_price filled_qty gross fees reference_notional max_notional cancelled qty gross fee
+//! Cancel line: C order_qty side limit_price reference_price filled_qty gross fees reference_notional max_notional cancelled
+//! Writes lines of: ok|reject order_qty side limit_price reference_price filled_qty gross fees reference_notional max_notional cancelled
+
+use order_ledger::{Fill, State, cancel, step};
+
+#[unconfined]
+fn main() -> u8 {
+    let stdin = std::io::stdin();
+    let mut line = String::new();
+    loop {
+        line = String::new();
+        if stdin.read_line(&mut line).is_err() || line.is_empty() {
+            break;
+        }
+        let mut fields = line.split_ascii_whitespace();
+        let kind = fields.next().unwrap();
+        let order_qty = fields.next().unwrap().parse::<u64>().unwrap();
+        let side = fields.next().unwrap();
+        let limit_price = fields.next().unwrap().parse::<u64>().unwrap();
+        let reference_price = fields.next().unwrap().parse::<u64>().unwrap();
+        let filled_qty = fields.next().unwrap().parse::<u64>().unwrap();
+        let gross = fields.next().unwrap().parse::<u64>().unwrap();
+        let fees = fields.next().unwrap().parse::<u64>().unwrap();
+        let reference_notional = fields.next().unwrap().parse::<u64>().unwrap();
+        let max_notional = fields.next().unwrap().parse::<u64>().unwrap();
+        let cancelled_text = fields.next().unwrap();
+        let state = State {
+            order_qty,
+            buy: side == "BUY",
+            limit_price,
+            reference_price,
+            filled_qty,
+            gross,
+            fees,
+            reference_notional,
+            max_notional,
+            cancelled: cancelled_text == "true",
+        };
+        if kind == "F" {
+            let qty = fields.next().unwrap().parse::<u64>().unwrap();
+            let fill_gross = fields.next().unwrap().parse::<u64>().unwrap();
+            let fee = fields.next().unwrap().parse::<u64>().unwrap();
+            if side == "BUY" || side == "SELL" {
+                let fill = Fill { qty, gross: fill_gross, fee };
+                match step(&state, &fill) {
+                    Some(after) => println!(
+                        "ok {} {} {} {} {} {} {} {} {} {}",
+                        after.order_qty,
+                        if after.buy { "BUY" } else { "SELL" },
+                        after.limit_price,
+                        after.reference_price,
+                        after.filled_qty,
+                        after.gross,
+                        after.fees,
+                        after.reference_notional,
+                        after.max_notional,
+                        if after.cancelled { "true" } else { "false" }
+                    ),
+                    None => println!(
+                        "reject {} {} {} {} {} {} {} {} {} {}",
+                        state.order_qty,
+                        if state.buy { "BUY" } else { "SELL" },
+                        state.limit_price,
+                        state.reference_price,
+                        state.filled_qty,
+                        state.gross,
+                        state.fees,
+                        state.reference_notional,
+                        state.max_notional,
+                        if state.cancelled { "true" } else { "false" }
+                    ),
+                }
+            } else {
+                println!(
+                    "reject {} {} {} {} {} {} {} {} {} {}",
+                    state.order_qty,
+                    side,
+                    state.limit_price,
+                    state.reference_price,
+                    state.filled_qty,
+                    state.gross,
+                    state.fees,
+                    state.reference_notional,
+                    state.max_notional,
+                    if state.cancelled { "true" } else { "false" }
+                );
+            }
+        } else {
+            if side == "BUY" || side == "SELL" {
+                match cancel(&state) {
+                    Some(after) => println!(
+                        "ok {} {} {} {} {} {} {} {} {} {}",
+                        after.order_qty,
+                        if after.buy { "BUY" } else { "SELL" },
+                        after.limit_price,
+                        after.reference_price,
+                        after.filled_qty,
+                        after.gross,
+                        after.fees,
+                        after.reference_notional,
+                        after.max_notional,
+                        if after.cancelled { "true" } else { "false" }
+                    ),
+                    None => println!(
+                        "reject {} {} {} {} {} {} {} {} {} {}",
+                        state.order_qty,
+                        if state.buy { "BUY" } else { "SELL" },
+                        state.limit_price,
+                        state.reference_price,
+                        state.filled_qty,
+                        state.gross,
+                        state.fees,
+                        state.reference_notional,
+                        state.max_notional,
+                        if state.cancelled { "true" } else { "false" }
+                    ),
+                }
+            } else {
+                println!(
+                    "reject {} {} {} {} {} {} {} {} {} {}",
+                    state.order_qty,
+                    side,
+                    state.limit_price,
+                    state.reference_price,
+                    state.filled_qty,
+                    state.gross,
+                    state.fees,
+                    state.reference_notional,
+                    state.max_notional,
+                    if state.cancelled { "true" } else { "false" }
+                );
+            }
+        }
+    }
+    0
+}

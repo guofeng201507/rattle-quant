@@ -1,0 +1,89 @@
+-- Offline order lifecycle v0.1 mathematical model: limit-price fills,
+-- partial fills, cancellation and a maximum gross notional.
+
+pub from Rattle.core.specs.Numbers.Int use SomeIf
+from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌, ◌^◌
+from std.Bool use Bool, cond, false, true
+from std.Path use ◌≡◌
+
+pub record OrderState : Type 0 where
+  pub order_qty : ℕ
+  pub buy : Bool
+  pub limit_price : ℕ
+  pub reference_price : ℕ
+  pub filled_qty : ℕ
+  pub gross : ℕ
+  pub fees : ℕ
+  pub reference_notional : ℕ
+  pub max_notional : ℕ
+  pub cancelled : Bool
+
+pub record OrderFill : Type 0 where
+  pub qty : ℕ
+  pub gross : ℕ
+  pub fee : ℕ
+
+-- Acceptance conditions over mathematical integers.
+abbrev pub Accepted : (s : OrderState) → (f : OrderFill) → Type 0
+Accepted s f =
+    (s.cancelled ≡ false)
+  × (0 < f.qty)
+  × (0 < f.gross)
+  × (s.filled_qty ≤ s.order_qty)
+  × (s.filled_qty + f.qty ≤ s.order_qty)
+  × (s.limit_price * f.qty < 2 ^ 64)
+  × cond s.buy (f.gross ≤ s.limit_price * f.qty) (s.limit_price * f.qty ≤ f.gross)
+  × (s.gross + f.gross < 2 ^ 64)
+  × (s.gross + f.gross ≤ s.max_notional)
+  × (s.fees + f.fee < 2 ^ 64)
+  × (s.reference_price * f.qty < 2 ^ 64)
+  × (s.reference_notional + s.reference_price * f.qty < 2 ^ 64)
+
+abbrev pub after : (s : OrderState) → (f : OrderFill) → OrderState
+after s f = record {
+  order_qty = s.order_qty;
+  buy = s.buy;
+  limit_price = s.limit_price;
+  reference_price = s.reference_price;
+  filled_qty = s.filled_qty + f.qty;
+  gross = s.gross + f.gross;
+  fees = s.fees + f.fee;
+  reference_notional = s.reference_notional + s.reference_price * f.qty;
+  max_notional = s.max_notional;
+  cancelled = s.cancelled;
+}
+
+-- Quantity still unfilled on an active order.
+abbrev pub remaining : (s : OrderState) → ℕ
+remaining s = s.order_qty - s.filled_qty
+
+-- Remaining quantity available to fill, zero once cancelled.
+abbrev pub open_remaining : (s : OrderState) → ℕ
+open_remaining s = cond s.cancelled 0 (s.order_qty - s.filled_qty)
+
+-- Positive slippage is worse than the reference price for both sides.
+abbrev pub slippage : (s : OrderState) → ℤ
+slippage s =
+    cond s.buy
+      (pos s.gross -ℤ pos s.reference_notional)
+      (pos s.reference_notional -ℤ pos s.gross)
+
+-- Cancellation requires an uncancelled order with quantity left.
+abbrev pub CancelAccepted : (s : OrderState) → Type 0
+CancelAccepted s = (s.cancelled ≡ false) × (s.filled_qty < s.order_qty)
+
+abbrev pub cancelAfter : (s : OrderState) → OrderState
+cancelAfter s = record {
+  order_qty = s.order_qty;
+  buy = s.buy;
+  limit_price = s.limit_price;
+  reference_price = s.reference_price;
+  filled_qty = s.filled_qty;
+  gross = s.gross;
+  fees = s.fees;
+  reference_notional = s.reference_notional;
+  max_notional = s.max_notional;
+  cancelled = true;
+}

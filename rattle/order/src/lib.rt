@@ -1,0 +1,141 @@
+//! Offline order lifecycle v0.1: limit-price fills, partial fills,
+//! cancellation and a maximum gross notional.
+
+use core::marker::Model;
+
+#[derive(Drop)]
+#[total]
+pub struct State {
+    pub order_qty: u64,
+    pub buy: bool,
+    pub limit_price: u64,
+    pub reference_price: u64,
+    pub filled_qty: u64,
+    pub gross: u64,
+    pub fees: u64,
+    pub reference_notional: u64,
+    pub max_notional: u64,
+    pub cancelled: bool,
+}
+
+impl Model for State {
+    ghost Value = { specs.OrderState };
+    ghost State = {
+        λ order_qty buy limit_price reference_price filled_qty gross fees reference_notional max_notional cancelled. record {
+            order_qty = order_qty;
+            buy = buy;
+            limit_price = limit_price;
+            reference_price = reference_price;
+            filled_qty = filled_qty;
+            gross = gross;
+            fees = fees;
+            reference_notional = reference_notional;
+            max_notional = max_notional;
+            cancelled = cancelled;
+        }
+    };
+}
+
+#[derive(Drop)]
+#[total]
+pub struct Fill {
+    pub qty: u64,
+    pub gross: u64,
+    pub fee: u64,
+}
+
+impl Model for Fill {
+    ghost Value = { specs.OrderFill };
+    ghost Fill = { λ qty gross fee. record { qty = qty; gross = gross; fee = fee; } };
+}
+
+// None means rejection. On rejection the caller keeps its original state.
+#[total]
+pub fn step(s: &State, f: &Fill) -> Option<State>
+    ensures { specs.SomeIf result (specs.Accepted s.now f.now) (specs.after s.now f.now) }
+{
+    let cancelled = s.cancelled;
+    if cancelled == true {
+        return None;
+    }
+    let order_qty = s.order_qty;
+    let filled_qty = s.filled_qty;
+    let limit_price = s.limit_price;
+    let reference_price = s.reference_price;
+    let gross_before = s.gross;
+    let fees_before = s.fees;
+    let reference_notional = s.reference_notional;
+    let max_notional = s.max_notional;
+    let qty = f.qty;
+    if qty == 0 {
+        return None;
+    }
+    if f.gross == 0 {
+        return None;
+    }
+    if filled_qty > order_qty {
+        return None;
+    }
+    if qty > order_qty - filled_qty {
+        return None;
+    }
+    let Some(limit_value) = limit_price.checked_mul(qty) else { return None };
+    if s.buy {
+        if f.gross > limit_value {
+            return None;
+        }
+    } else {
+        if limit_value > f.gross {
+            return None;
+        }
+    }
+    let Some(gross) = gross_before.checked_add(f.gross) else { return None };
+    if gross > max_notional {
+        return None;
+    }
+    let Some(fees) = fees_before.checked_add(f.fee) else { return None };
+    let Some(reference_value) = reference_price.checked_mul(qty) else { return None };
+    let Some(next_reference_notional) = reference_notional.checked_add(reference_value) else {
+        return None
+    };
+    let filled_after = filled_qty + qty;
+    Some(State {
+        order_qty,
+        buy: s.buy,
+        limit_price,
+        reference_price,
+        filled_qty: filled_after,
+        gross,
+        fees,
+        reference_notional: next_reference_notional,
+        max_notional,
+        cancelled,
+    })
+}
+
+#[total]
+pub fn cancel(s: &State) -> Option<State>
+    ensures { specs.SomeIf result (specs.CancelAccepted s.now) (specs.cancelAfter s.now) }
+{
+    let cancelled = s.cancelled;
+    if cancelled == true {
+        return None;
+    }
+    let filled_qty = s.filled_qty;
+    let order_qty = s.order_qty;
+    if filled_qty >= order_qty {
+        return None;
+    }
+    Some(State {
+        order_qty,
+        buy: s.buy,
+        limit_price: s.limit_price,
+        reference_price: s.reference_price,
+        filled_qty,
+        gross: s.gross,
+        fees: s.fees,
+        reference_notional: s.reference_notional,
+        max_notional: s.max_notional,
+        cancelled: true,
+    })
+}
