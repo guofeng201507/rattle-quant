@@ -60,9 +60,10 @@ This file separates reproducible reference tests, cross-language comparisons, ma
   - `order-checks.mjs`: `3370ba2c066c3a69d596b2529f601f1c6fbbf5f75af622d8939ba47bb47f4256`
   - `compare-order.mjs`: `86d2c38ccbca6bbc427fa2db2020c0202d8dc00b10a45999b773e65e7cdd82b9`
   - `rattle/order/src/lib.rt`: `c4253805004484d4c1a007f5df902231a0b65673d033b2f61b6d36987e4dbcb5`
-  - `rattle/order/specs/Lib.antt`: `e8ce7bf394abd4bbc958a498a14181cf6ed028dba17422f6803bd99e4ba04854`
-  - `rattle/order/proofs/Lib.antt`: `e73671540686b75ca8ec094dfef16d7f40b20633f21980d61a3bca6360456b0b`
+  - `rattle/order/specs/Lib.antt`: `d5b26a5c15995ca2786e46d4e169b400cfd3fbd669ec1596e2169fa823da3dbb`
+  - `rattle/order/proofs/Lib.antt`: `f8061c177fae83a22bf27a3b7b0a96212437e0ea881797d9ef917c2a51d7a7ba`
   - `rattle/order/proofs/Conservation.antt`: `6020fffe15e1c84475bf704183252144aa29dc0e74fdabb1112b9c6fa18dc08c`
+  - `rattle/order/proofs/Replay.antt`: `87e16945e02534e97235504de9d22cf06b05951034166882c09eb6b4e425ef35`
   - `rattle/order_harness/src/main.rt`: `f95becfb99b6dfc56ee6fd61bf53b95b446204b58da20df9ba481a62e21e4912`
 
 ## P0a: toolchain and negative control
@@ -145,6 +146,7 @@ This file separates reproducible reference tests, cross-language comparisons, ma
 - JavaScript reference `order-ledger.mjs` checked by `order-checks.mjs`: 21 fill fixtures, 7 cancellation fixtures, replay/first-rejection checks, 95 malformed wire inputs, 62,208 fill small-domain cases and 36 cancellation domain cases. Status: `passed` for those synthetic inputs.
 - Machine-checked contracts in `rattle/order/src/lib.rt`, with mathematical model in `rattle/order/specs/Lib.antt`: `step` proves `SomeIf result (Accepted s.now f.now) (after s.now f.now)` and `cancel` proves `SomeIf result (CancelAccepted s.now) (cancelAfter s.now)` under `#[total]`. Full proved build of `//rattle/order:order_ledger` completed with exit 0. Status: `passed`, scope one-step fill and cancellation transitions.
 - Machine-checked theorems in `rattle/order/proofs/Conservation.antt` (6 total): `accepted_remaining`, `filled_conserves_order`, `risk_limit_after`, `reference_notional_after`, `cancel_closes_remaining` and `cancel_preserves_fills`. Status: `passed` for those six properties.
+- Machine-checked replay sequence theorems in `rattle/order/proofs/Replay.antt` (16 total, checked by the same `RattleTheorem` action): `fold_append`, `accepted_append`, `accepted_concat`, `accepted_take`, `at_length`, `at_take`, `at_append`, `all_accepted_at`, `all_accepted_filled_le`, `all_accepted_risk`, `all_accepted_gross_monotone`, `rejects_unique`, `rejects_not_all`, `take_append_le`, `rejects_append` and `first_reject_state`. These cover accepted-prefix decomposition, index lookup, cumulative filled/risk/monotonicity invariants for partial fills, uniqueness and suffix stability of the first rejection, and the exact pre-rejection state. Status: `passed` for the mathematical fill replay model.
 - Cross-language comparison: `compare-order.mjs` fed 21 fill fixtures, 7 cancellation fixtures, 62,208 fill small-domain cases and 36 cancellation domain cases (62,272 comparisons) through the compiled Rattle `step` and `cancel` via the unproved `order_harness`, comparing acceptance and all ten state fields with `order-ledger.mjs`. Result: 0 differences, `firstDiff: null`, input digest `891bbf07d27385da2f43befb5f9902bcce3c90a2f389d6d12f66b00b6022341e`. Status: `passed` for those synthetic inputs.
 - As in earlier crates, parsing/serialization, the harness and wire decoding are outside the proof boundary; an unknown side is rejected by the harness before conversion. Slippage is defined in the model and checked by the reference but has no dedicated AnTT theorem here. `maxNotional` is a per-order gross notional cap only; amendments, multiple orders, position/account risk and settlement are not modeled.
 

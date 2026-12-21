@@ -26,6 +26,7 @@ This is an independent, public research project. All committed inputs are synthe
 7. Compare private time decision traces (decision totals, entry counts and truncation flags) outside this repository; keep only generic specs and synthetic checks public.
 8. ~~Freeze execution accounting v0.1 in [SPEC_EXEC.md](SPEC_EXEC.md) with order-quantity conservation, fee accumulation and reference-price slippage; add the JavaScript reference, 17 fixtures, 13,824 small-domain checks, 72 malformed-input checks, the Rattle step contract, 3 AnTT conservation theorems and 13,841 cross-language comparisons.~~ (done; zero differences).
 9. ~~Freeze offline order lifecycle v0.1 in [SPEC_ORDER.md](SPEC_ORDER.md) with limit-price checks, partial fills, cancellation and a per-order maximum gross notional; add the JavaScript reference, 21 fill and 7 cancellation fixtures, 62,208 fill and 36 cancellation small-domain cases, 95 malformed-input checks, Rattle `step` and `cancel` contracts, 6 AnTT conservation theorems and 62,272 cross-language comparisons.~~ (done; zero differences).
+10. ~~Prove order fill replay sequence properties: accepted-prefix decomposition, index lookup, cumulative filled/risk/monotonicity invariants, first-rejection uniqueness and suffix stability, and exact pre-rejection state.~~ (done; 16 AnTT theorems in `rattle/order/proofs/Replay.antt`).
 
 ## Public and private boundary
 

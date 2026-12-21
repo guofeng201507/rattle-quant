@@ -4,8 +4,10 @@
 pub from Rattle.core.specs.Numbers.Int use SomeIf
 from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌, ◌-ℤ◌
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌, ◌^◌
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌, ◌^◌
+from native.List use take
 from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
 
 pub record OrderState : Type 0 where
@@ -87,3 +89,29 @@ cancelAfter s = record {
   max_notional = s.max_notional;
   cancelled = true;
 }
+
+-- Unconditional fold of the fill transition over a list of fills.
+abbrev pub Fold : (s : OrderState) → (fs : List OrderFill) → OrderState
+Fold s [] = s
+Fold s (f ∷ fs) = Fold (after s f) fs
+
+-- Every fill in the list is accepted in order.
+abbrev pub AllAccepted : (s : OrderState) → (fs : List OrderFill) → Type 0
+AllAccepted s [] = Unit {0}
+AllAccepted s (f ∷ fs) = Accepted s f × AllAccepted (after s f) fs
+
+-- A complete accepted fill replay ends in the folded state.
+abbrev pub Replay : (s : OrderState) → (fs : List OrderFill) → (t : OrderState) → Type 0
+Replay s fs t = AllAccepted s fs × (t ≡ Fold s fs)
+
+-- The k-th fill, counted from zero.
+abbrev pub At : (fs : List OrderFill) → (k : ℕ) → (f : OrderFill) → Type 0
+At [] _ _ = ⊥
+At (first ∷ rest) zero f = f ≡ first
+At (first ∷ rest) (suc k) f = At rest k f
+
+-- The accepted prefix of length k is followed by a rejected fill at k.
+abbrev pub RejectsAt : (s : OrderState) → (fs : List OrderFill) → (k : ℕ) → Type 0
+RejectsAt s fs k =
+    AllAccepted s (take k fs)
+  × ((f : OrderFill) × At fs k f × ¬ Accepted (Fold s (take k fs)) f)
