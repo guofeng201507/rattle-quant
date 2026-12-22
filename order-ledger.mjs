@@ -44,6 +44,10 @@ function decodeState(state) {
   };
 }
 
+export function decodeOrderState(state) {
+  return decodeState(state);
+}
+
 export function stepOrder(state, fill) {
   const d = decodeState(state);
   const [qtyText, grossTextFill, feeText] = tuple(fill, 3);

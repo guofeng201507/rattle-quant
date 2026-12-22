@@ -1,0 +1,9 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "account_ledger",
+    deps = [
+        "//rattle/order:order_ledger",
+        "@rattle//library/std",
+    ],
+)

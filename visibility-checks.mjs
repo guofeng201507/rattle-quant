@@ -1,4 +1,4 @@
-import {PERIOD, decisionBoundary, findLeaks, leakyLatest, visibilitySnapshot, visibleBars, visibleThrough} from "./visibility.mjs";
+import {PERIOD, decisionBoundary, findLeaks, leakyLatest, subscriptionSnapshot, visibilitySnapshot, visibleBars, visibleThrough} from "./visibility.mjs";
 
 const at = text => Date.parse(`${text}Z`) / 1000;
 const expect = (condition, context) => {
@@ -122,6 +122,111 @@ export function checkVisibility() {
     {clock: at("2027-01-04T00:00:00"), drivePeriod: "1w", barPeriod: "1d", includeCurrent: true},
     "mon", ["sun", "mon"]);
 
+  const session = [{start: at("2026-01-01T09:30:00"), end: at("2026-01-01T16:00:00")}];
+  const sessionBars = [
+    {id: "s_pre", open: at("2026-01-01T09:00:00")},
+    {id: "s_start", open: at("2026-01-01T09:30:00")},
+    {id: "s_inside", open: at("2026-01-01T10:00:00")},
+    {id: "s_end", open: at("2026-01-01T15:00:00")},
+    {id: "s_cross", open: at("2026-01-01T15:30:00")},
+  ];
+  check("session requires whole bar inside session", sessionBars,
+    {clock: at("2026-01-01T16:00:00"), drivePeriod: "1h", barPeriod: "1h", sessions: session},
+    "s_end", ["s_start", "s_inside", "s_end"]);
+  check("current boundary still cannot cross session end", sessionBars,
+    {clock: at("2026-01-01T16:00:00"), drivePeriod: "1h", barPeriod: "1h", includeCurrent: true, sessions: session},
+    "s_end", ["s_start", "s_inside", "s_end"]);
+  const sessions = [
+    {start: at("2026-01-01T09:30:00"), end: at("2026-01-01T16:00:00")},
+    {start: at("2026-01-02T09:30:00"), end: at("2026-01-02T16:00:00")},
+  ];
+  const multiSessionBars = [
+    {id: "day1", open: at("2026-01-01T10:00:00")},
+    {id: "overnight", open: at("2026-01-01T23:00:00")},
+    {id: "day2", open: at("2026-01-02T10:00:00")},
+  ];
+  check("multiple sessions exclude overnight bar", multiSessionBars,
+    {clock: at("2026-01-02T12:00:00"), drivePeriod: "1h", barPeriod: "1h", sessions},
+    "day2", ["day1", "day2"]);
+
+  const delayedSessionBars = [
+    {id: "ds0", open: at("2026-01-01T10:00:00")},
+    {id: "ds1", open: at("2026-01-01T11:00:00"), availableAt: at("2026-01-01T18:00:00")},
+  ];
+  check("session and delayed availability block bar", delayedSessionBars,
+    {clock: at("2026-01-01T17:00:00"), drivePeriod: "1h", barPeriod: "1h", sessions: session},
+    "ds0", ["ds0"]);
+  check("session and availability equality", delayedSessionBars,
+    {clock: at("2026-01-01T18:00:00"), drivePeriod: "1h", barPeriod: "1h", sessions: session},
+    "ds1", ["ds0", "ds1"]);
+
+  const duplicateOpen = at("2026-01-01T10:00:00");
+  const revisionBars = [
+    {id: "rev_new", open: duplicateOpen, availableAt: at("2026-01-01T12:00:00")},
+    {id: "rev_old", open: duplicateOpen, availableAt: at("2026-01-01T11:00:00")},
+  ];
+  check("unavailable revision does not hide visible duplicate", revisionBars,
+    {clock: at("2026-01-01T11:00:00"), drivePeriod: "1h", barPeriod: "1h"},
+    "rev_old", ["rev_old"]);
+  check("latest available duplicate wins when both visible", revisionBars,
+    {clock: at("2026-01-01T12:00:00"), drivePeriod: "1h", barPeriod: "1h"},
+    "rev_new", ["rev_new"]);
+  const tieBars = [
+    {id: "a", open: duplicateOpen},
+    {id: "b", open: duplicateOpen},
+  ];
+  const tieReverse = [...tieBars].reverse();
+  const tieOne = check("duplicate tie break by id", tieBars,
+    {clock: at("2026-01-01T12:00:00"), drivePeriod: "1h", barPeriod: "1h"},
+    "b", ["b"]);
+  const tieTwo = check("duplicate tie break independent of order", tieReverse,
+    {clock: at("2026-01-01T12:00:00"), drivePeriod: "1h", barPeriod: "1h"},
+    "b", ["b"]);
+  expect(same(tieOne, tieTwo), {tieOne, tieTwo});
+  cases++;
+  const unorderedBars = [
+    {id: "u2", open: at("2026-01-01T02:00:00")},
+    {id: "u0", open: at("2026-01-01T00:00:00")},
+    {id: "u1", open: at("2026-01-01T01:00:00"), availableAt: at("2026-01-01T02:30:00")},
+  ];
+  check("out-of-order catalog is sorted and selected", unorderedBars,
+    {clock: at("2026-01-01T03:00:00"), drivePeriod: "1h", barPeriod: "1h"},
+    "u2", ["u0", "u1", "u2"]);
+
+  const subscriptionBars = [
+    {id: "t0930", open: at("2026-01-01T09:30:00")},
+    {id: "t1000", open: at("2026-01-01T10:00:00")},
+    {id: "t1200", open: at("2026-01-01T12:00:00")},
+    {id: "t1500", open: at("2026-01-01T15:00:00")},
+  ];
+  const subscriptionOptions = {
+    clock: at("2026-01-01T17:00:00"), drivePeriod: "1h", includeCurrent: false,
+    periods: ["1h", "4h"], sessions: session,
+  };
+  const subscriptions = subscriptionSnapshot(subscriptionBars, subscriptionOptions);
+  expect(subscriptions.periods["1h"].latest === "t1500" &&
+    subscriptions.periods["4h"].latest === "t1200", {subscriptions});
+  const oneHour = visibilitySnapshot(subscriptionBars, {
+    clock: subscriptionOptions.clock, drivePeriod: "1h", includeCurrent: false,
+    barPeriod: "1h", sessions: session,
+  });
+  const fourHour = visibilitySnapshot(subscriptionBars, {
+    clock: subscriptionOptions.clock, drivePeriod: "1h", includeCurrent: false,
+    barPeriod: "4h", sessions: session,
+  });
+  expect(same(subscriptions.periods["1h"].visibleIds, oneHour.visibleIds) &&
+    same(subscriptions.periods["4h"].visibleIds, fourHour.visibleIds), {subscriptions});
+  expect(fourHour.latest !== null ? fourHour.visibleIds.length > 0 : true, {fourHour});
+  const latest4h = subscriptionBars.find(bar => bar.id === subscriptions.periods["4h"].latest);
+  const latest1h = subscriptionBars.find(bar => bar.id === subscriptions.periods["1h"].latest);
+  expect(latest4h.open <= latest1h.open, {latest4h, latest1h});
+  cases += 2;
+  const sessionLeak = findLeaks([{id: "s_cross", open: at("2026-01-01T15:30:00")}], {
+    clock: at("2026-01-01T17:00:00"), drivePeriod: "1h", barPeriod: "1h", sessions: session,
+  });
+  expect(sessionLeak.length === 1 && sessionLeak[0].id === "s_cross", {sessionLeak});
+  cases++;
+
   // Inject a future bar: the correct selector must not change its snapshot, and
   // the leak detector must flag a selector that exposes it.
   const baseBars = [
@@ -148,6 +253,16 @@ export function checkVisibility() {
     () => decisionBoundary(1.5, "1m", false),
     () => visibleBars([{id: "x", open: 0, availableAt: Number.NaN}],
       {clock: 0, drivePeriod: "1m", barPeriod: "1m"}),
+    () => visibleBars([{id: "x", open: 0}],
+      {clock: 0, drivePeriod: "1m", barPeriod: "1m", sessions: "bad"}),
+    () => visibleBars([{id: "x", open: 0}],
+      {clock: 0, drivePeriod: "1m", barPeriod: "1m", sessions: [{start: 10, end: 5}]}),
+    () => visibleBars([{id: "x", open: 0}],
+      {clock: 0, drivePeriod: "1m", barPeriod: "1m", sessions: [{start: 1.5, end: 5}]}),
+    () => subscriptionSnapshot([{id: "x", open: 0}],
+      {clock: 0, drivePeriod: "1m", periods: []}),
+    () => subscriptionSnapshot([{id: "x", open: 0}],
+      {clock: 0, drivePeriod: "1m", periods: ["1h", "1h"]}),
   ]) {
     let threw = false;
     try { bad(); } catch { threw = true; }

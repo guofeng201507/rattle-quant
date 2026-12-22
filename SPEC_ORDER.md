@@ -52,4 +52,4 @@ Cancellation requires an uncancelled order with `filledQty < orderQty`. On accep
 
 For an accepted fill, `filledQty + remaining = orderQty` and `remaining` decreases by exactly `qty`. The cumulative `gross` never exceeds `maxNotional`. Slippage is reported as in execution accounting v0.1: `gross - referenceNotional` for a buy and `referenceNotional - gross` for a sell over mathematical integers, with positive values worse than the reference price.
 
-Out of scope: order placement or matching, amendments, multiple orders, position-level or account-level risk, and cash or inventory settlement. The `maxNotional` field is a per-order gross notional cap only.
+Out of scope for v0.1: order placement or matching, amendments, multiple orders, position-level or account-level risk, and cash or inventory settlement. The `maxNotional` field is a per-order gross notional cap only. Cancel-replace amendments, multi-order account gross risk and a minimal settlement summary are specified separately in [SPEC_ACCOUNT.md](SPEC_ACCOUNT.md).

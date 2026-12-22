@@ -1,0 +1,93 @@
+-- Cancel-replace amendment properties.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Amend ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.account_ledger.specs use Amendment, AmendAccepted, amendAfter
+from Rattle.order_ledger.specs use OrderState, open_remaining, remaining
+from std.Bool use cond, false, true
+from std.Path use refl, subst, sym, ◌≡◌
+
+pub amend_preserves_filled : (s : OrderState) (a : Amendment)
+    → AmendAccepted s a
+    → (amendAfter s a).filled_qty ≡ s.filled_qty
+amend_preserves_filled s a ok = refl
+
+pub amend_preserves_gross : (s : OrderState) (a : Amendment)
+    → (amendAfter s a).gross ≡ s.gross
+amend_preserves_gross s a = refl
+
+pub amend_preserves_fees : (s : OrderState) (a : Amendment)
+    → (amendAfter s a).fees ≡ s.fees
+amend_preserves_fees s a = refl
+
+pub amend_preserves_reference_notional : (s : OrderState) (a : Amendment)
+    → (amendAfter s a).reference_notional ≡ s.reference_notional
+amend_preserves_reference_notional s a = refl
+
+pub amend_preserves_cancelled : (s : OrderState) (a : Amendment)
+    → (amendAfter s a).cancelled ≡ s.cancelled
+amend_preserves_cancelled s a = refl
+
+pub amend_preserves_buy : (s : OrderState) (a : Amendment)
+    → (amendAfter s a).buy ≡ s.buy
+amend_preserves_buy s a = refl
+
+pub amend_sets_order_qty : (s : OrderState) (a : Amendment)
+    → (amendAfter s a).order_qty ≡ a.new_qty
+amend_sets_order_qty s a = refl
+
+pub amend_sets_limit_price : (s : OrderState) (a : Amendment)
+    → (amendAfter s a).limit_price ≡ a.new_limit_price
+amend_sets_limit_price s a = refl
+
+pub amend_sets_reference_price : (s : OrderState) (a : Amendment)
+    → (amendAfter s a).reference_price ≡ a.new_reference_price
+amend_sets_reference_price s a = refl
+
+pub amend_sets_max_notional : (s : OrderState) (a : Amendment)
+    → (amendAfter s a).max_notional ≡ a.new_max_notional
+amend_sets_max_notional s a = refl
+
+pub amend_remaining : (s : OrderState) (a : Amendment)
+    → AmendAccepted s a
+    → remaining (amendAfter s a) ≡ a.new_qty - s.filled_qty
+amend_remaining s a ok = refl
+
+pub amend_remaining_positive : (s : OrderState) (a : Amendment)
+    → AmendAccepted s a
+    → 0 < a.new_qty - s.filled_qty
+amend_remaining_positive s a ok =
+    let (_, _, open_qty, _) = ok in
+    omega only open_qty
+
+pub amend_open_remaining : (s : OrderState) (a : Amendment)
+    → AmendAccepted s a
+    → open_remaining (amendAfter s a) ≡ a.new_qty - s.filled_qty
+amend_open_remaining s a ok =
+    let (not_cancelled, _, _, _) = ok in
+    subst (λ c. cond c 0 (a.new_qty - s.filled_qty) ≡ a.new_qty - s.filled_qty)
+      (sym not_cancelled)
+      refl
+
+pub amend_risk_limit_after : (s : OrderState) (a : Amendment)
+    → AmendAccepted s a
+    → (amendAfter s a).gross ≤ (amendAfter s a).max_notional
+amend_risk_limit_after s a ok =
+    let (_, _, _, risk) = ok in
+    risk
+
+pub amend_requires_uncancelled : (s : OrderState) (a : Amendment)
+    → AmendAccepted s a
+    → s.cancelled ≡ false
+amend_requires_uncancelled s a ok =
+    let (not_cancelled, _, _, _) = ok in
+    not_cancelled
+
+pub amend_requires_positive_open : (s : OrderState) (a : Amendment)
+    → AmendAccepted s a
+    → s.filled_qty < a.new_qty
+amend_requires_positive_open s a ok =
+    let (_, _, open_qty, _) = ok in
+    open_qty

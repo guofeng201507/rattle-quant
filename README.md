@@ -4,7 +4,7 @@
 
 An open-source research project by [SharkQuant](https://trade.sharkv2.com/home) exploring financial accounting with [Rattle and AnTT](https://github.com/anthropics/rattle). Independent of Anthropic.
 
-[Ledger contract](SPEC.md) · [Cost and realized P&L](SPEC_COST.md) · [Time visibility](SPEC_TIME.md) · [Execution accounting](SPEC_EXEC.md) · [Offline order lifecycle](SPEC_ORDER.md) · [Cross-module composition](SPEC_COMPOSE.md) · [Benchmark protocol](bench/README.md) · [Roadmap](ROADMAP.md) · [Evidence](EVIDENCE.md) · [Test vectors](vectors.json) · [Cost vectors](vectors-cost.json) · [Execution vectors](vectors-exec.json) · [Order vectors](vectors-order.json) · [Rattle prototype](rattle/src/lib.rt) · [中文](README.zh-CN.md)
+[Ledger contract](SPEC.md) · [Cost and realized P&L](SPEC_COST.md) · [Time visibility](SPEC_TIME.md) · [Execution accounting](SPEC_EXEC.md) · [Offline order lifecycle](SPEC_ORDER.md) · [Order amendments and account model](SPEC_ACCOUNT.md) · [Cross-module composition](SPEC_COMPOSE.md) · [Benchmark protocol](bench/README.md) · [Roadmap](ROADMAP.md) · [Evidence](EVIDENCE.md) · [Test vectors](vectors.json) · [Cost vectors](vectors-cost.json) · [Execution vectors](vectors-exec.json) · [Order vectors](vectors-order.json) · [Rattle prototype](rattle/src/lib.rt) · [中文](README.zh-CN.md)
 
 ## A trade at the integer limit
 
@@ -38,7 +38,7 @@ The [v0.2 contract](SPEC_COST.md) adds total cost basis (buy fees included) and 
 
 ## Time visibility
 
-The [time visibility model](SPEC_TIME.md) selects only bars that have closed and are actually available by the UTC decision boundary, without filling gaps from later bars. Run `node visibility-checks.mjs` for the 24 synthetic cases, or `node test.mjs` for both ledger and visibility checks.
+The [time visibility model v0.2](SPEC_TIME.md) selects only bars that have closed and are actually available by the UTC decision boundary, without filling gaps from later bars. It adds explicit session calendars, deterministic duplicate/out-of-order normalization and multi-period subscription snapshots. Run `node visibility-checks.mjs` for the 43 synthetic cases, or `node test.mjs` for both ledger and visibility checks. The proved `//rattle/time:time_visibility` target checks 40 AnTT selector theorems (16 visibility and 24 calendar/selection-composition properties).
 
 ## Execution accounting
 
@@ -46,11 +46,15 @@ The [execution accounting v0.1 contract](SPEC_EXEC.md) covers aggregate fills fo
 
 ## Offline order lifecycle
 
-The [order lifecycle v0.1 contract](SPEC_ORDER.md) adds limit-price fills, partial fills, cancellation and a per-order maximum gross notional. Run `node test.mjs` for the 21 fill and 7 cancellation fixtures, 62,208 fill and 36 cancellation small-domain cases and malformed-input checks, or `node compare-order.mjs` after building the Rattle harness for 62,272 cross-language comparisons. Amendments, multiple orders, account-level risk and settlement remain out of scope.
+The [order lifecycle v0.1 contract](SPEC_ORDER.md) adds limit-price fills, partial fills, cancellation and a per-order maximum gross notional. Run `node test.mjs` for the 21 fill and 7 cancellation fixtures, 62,208 fill and 36 cancellation small-domain cases and malformed-input checks, or `node compare-order.mjs` after building the Rattle harness for 62,272 cross-language comparisons.
+
+## Order amendments and account model
+
+The [account model v0.1 contract](SPEC_ACCOUNT.md) extends the order lifecycle with cancel-replace amendments, a multi-order account with an aggregate gross-notional cap, non-interference between orders and a read-only settlement snapshot of total filled quantity, gross, fees and reference notional. The proof-only `//rattle/account:account_ledger` target checks 48 AnTT theorems (16 amendment and 32 account properties). The JavaScript reference adds 8 amendment fixtures, 432 amendment and 36 account small-domain cases. The account cap is a gross-notional cap only, and settlement is a snapshot with no cash or inventory posting, buying power or position-level risk.
 
 ## Cross-module composition
 
-The [composition v0.1 contract](SPEC_COMPOSE.md) connects the order lifecycle, execution accounting and cost ledger in one model. The `//rattle/compose:composition` target machine-checks 19 AnTT theorems: order fills refine execution-accounting fills with commuting updates and replay folds; combined order and ledger replay advances sequence numbers, accumulates filled quantity, conserves remaining quantity, preserves the per-order risk limit and projects back to each component; and cancellation closes the order without changing the ledger. Wiring, matching, multiple orders and settlement remain out of scope.
+The [composition v0.1 contract](SPEC_COMPOSE.md) connects the order lifecycle, execution accounting and cost ledger in one model. The `//rattle/compose:composition` target machine-checks 19 AnTT theorems: order fills refine execution-accounting fills with commuting updates and replay folds; combined order and ledger replay advances sequence numbers, accumulates filled quantity, conserves remaining quantity, preserves the per-order risk limit and projects back to each component; and cancellation closes the order without changing the ledger. Wiring, matching, multiple orders and settlement remain out of scope here.
 
 ## Synthetic benchmarks and stability
 
@@ -62,22 +66,24 @@ The [benchmark protocol](bench/README.md) measures the same generated synthetic 
 | --- | --- |
 | JavaScript ledger reference | 15 fixtures, 7,350 small-domain cases, 7 malformed inputs and replay checks |
 | JavaScript cost ledger reference | 22 fixtures, 28,800 small-domain cases, 34 malformed inputs and replay/first-rejection checks |
-| Time visibility reference | 24 synthetic UTC cases covering 1m/1h/4h/1d, equality, cross-day, gaps, weekly schedules, delayed availability and future-bar leak detection |
+| Time visibility reference | 43 synthetic UTC cases covering 1m/1h/4h/1d, equality, cross-day, gaps, weekly schedules, delayed availability, explicit sessions, duplicate/out-of-order bars, multi-period snapshots and future-bar leak detection |
 | Rattle spot ledger | Full proved build passes; 7,374 synthetic step comparisons against the JS reference with zero differences through an unproved harness |
 | Rattle cost ledger | Full proved build passes; 13,856 synthetic step comparisons against the JS reference with zero differences through an unproved harness |
-| Rattle time visibility | Full proved build passes; `boundary` and `is_visible` contracts plus 16 AnTT selector theorems (monotonicity, equality visibility, cutoff equivalence, latest selection and non-visible non-interference) |
+| Rattle time visibility | Full proved build passes; `boundary` and `is_visible` contracts plus 40 AnTT selector theorems (16 visibility and 24 calendar/session, selection-composition and insertion properties) |
 | Whole-batch runner (public) | 33 synthetic checks via `node batch-checks.mjs`: valid batch zero differences through Rattle harness; missing, truncated, manifest-mismatched, truncated-output, wrong-output, timeout, signal-crash and malformed-event input never passes; manual `--offline` CLI trigger required |
 | Downstream adapters (outside repo) | Controlled synthetic checks: read-only batch exporter produced a complete 1-case/2-event batch (`5ef68fd4…`) with zero differences via the isolated Rattle cost harness; decision-trace aligner checked 2 decisions (1 order, 1 no-order), 0 future leaks, 0 catalog mismatches; missing, truncated or unavailable input never passes; 18 adapter unit tests |
 | JavaScript execution reference | 17 fixtures, 13,824 small-domain cases, 72 malformed inputs and replay/first-rejection checks |
 | Rattle execution ledger | Full proved build passes; 13,841 synthetic step comparisons against the JS reference with zero differences through an unproved harness; 3 AnTT conservation theorems |
 | JavaScript order reference | 21 fill and 7 cancel fixtures, 62,208 fill and 36 cancel small-domain cases, 95 malformed inputs and replay/first-rejection checks |
 | Rattle order ledger | Full proved build passes; `step` and `cancel` contracts; 22 AnTT theorems (6 conservation and 16 replay sequence properties); 62,272 synthetic comparisons against the JS reference with zero differences through an unproved harness |
+| JavaScript account reference | 8 amendment fixtures, 432 amendment and 36 account small-domain cases, aggregate settlement, replay rejection and malformed-input checks |
+| Rattle account model | Proof-only target passes; 48 AnTT theorems (16 amendment and 32 account properties) covering field replacement, indexed updates, aggregate cap, non-interference, cancellation and settlement totals; gross-notional cap and snapshot totals only |
 | Cross-module composition | Full proved build passes; 19 AnTT theorems for order-to-execution refinement and combined order/cost-ledger replay, conservation, risk and cancellation properties; scope is one order and one ledger |
 | Synthetic benchmark and stability | Same-host single-thread synthetic benchmark completed with 672 attempts and 0 failures across four implementations, four workloads and kernel/end-to-end phases; 1,000,000-fill long replay repeated three times with identical SHA256 digests; 5,000,000-fill soak repeated three times with identical digests, 0 failures and bounded peak RSS (401,408 bytes) across all runs; 10 fault-injection cases matched the reference and corrupted output was detected |
-| AnTT | Machine-checked single-step `step` contracts for v0.1, v0.2, execution accounting and order fills/cancellation, order `cancel` contract, 14 cost replay theorems, 16 order replay theorems, 3 execution and 6 order conservation theorems, 19 cross-module composition theorems, and minimal balance contract; a deliberately false postcondition was rejected |
-| Clean reproduction | Nine proved targets built from fresh clones and fresh Bazel output roots on two independent x86_64 Linux hosts; all Node checks, 7,374 + 13,856 + 13,841 + 62,272 cross-language comparisons and batch checks passed with zero differences |
+| AnTT | Machine-checked single-step `step` contracts for v0.1, v0.2, execution accounting and order fills/cancellation, order `cancel` contract, 14 cost replay theorems, 16 order replay theorems, 3 execution and 6 order conservation theorems, 19 cross-module composition theorems, 48 account model theorems, 40 time selector theorems, and minimal balance contract; a deliberately false postcondition was rejected |
+| Clean reproduction | Nine proved targets built from fresh clones and fresh Bazel output roots on two independent x86_64 Linux hosts; all Node checks, 7,374 + 13,856 + 13,841 + 62,272 cross-language comparisons and batch checks passed with zero differences; later composition, account and expanded time targets were built on the original host |
 
-Rattle selector properties are machine-checked; controlled synthetic checks of a downstream batch exporter and decision-trace aligner passed outside this repository. Private production batches and traces are not committed, and adapters and wire decoding are outside the proof boundary. Benchmark figures are synthetic single-host measurements, not general performance claims. See [EVIDENCE.md](EVIDENCE.md) for exact scope, hashes, build commands, timings and uncovered items. The model accepts already executed fills for one spot pair. It cannot establish that a fill was realistic, a fee was quoted correctly or a strategy will make money. The time selector does not stop an arbitrary strategy from bypassing its data entry point. Use synthetic inputs for research only. See the upstream [trust assumptions](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
+Rattle selector properties are machine-checked; controlled synthetic checks of a downstream batch exporter and decision-trace aligner passed outside this repository. Private production batches and traces are not committed, and adapters and wire decoding are outside the proof boundary. Benchmark figures are synthetic single-host measurements, not general performance claims. See [EVIDENCE.md](EVIDENCE.md) for exact scope, hashes, build commands, timings and uncovered items. The model accepts already executed fills for one spot pair; the account extension caps aggregate gross notional and summarizes settlement totals without posting cash or inventory. It cannot establish that a fill was realistic, a fee was quoted correctly or a strategy will make money. The time selector does not stop an arbitrary strategy from bypassing its data entry point, and its sessions are caller-supplied intervals rather than an exchange calendar service. Use synthetic inputs for research only. See the upstream [trust assumptions](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
 
 ## Contribute
 

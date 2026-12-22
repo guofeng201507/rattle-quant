@@ -1,0 +1,244 @@
+-- Session calendars, multi-period selection composition and duplicate /
+-- out-of-order insertion properties.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Calendar ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌≤◌
+from Rattle.time_visibility.specs use
+    Bar, CalendarVisible, FitsCalendar, FitsSession, HasAt, SelectsLatest,
+    SelectsLatestOn, Session, SessionAt, Visible
+from std.List use List, [], ◌∷◌
+from std.Path use refl, subst, sym, ◌≡◌
+
+pub fits_session_start : (b : Bar) (P : ℕ) (s : Session)
+    → FitsSession b P s
+    → s.start ≤ b.opens
+fits_session_start b P s fit =
+    let (start, _) = fit in
+    start
+
+pub fits_session_end : (b : Bar) (P : ℕ) (s : Session)
+    → FitsSession b P s
+    → b.opens + P ≤ s.end
+fits_session_end b P s fit =
+    let (_, end) = fit in
+    end
+
+pub calendar_visible_projects : (b : Bar) (B P : ℕ) (ss : List Session)
+    → CalendarVisible b B P ss
+    → Visible b B P
+calendar_visible_projects b B P ss cv =
+    let (visible, _) = cv in
+    visible
+
+pub calendar_visible_fits : (b : Bar) (B P : ℕ) (ss : List Session)
+    → CalendarVisible b B P ss
+    → FitsCalendar b P ss
+calendar_visible_fits b B P ss cv =
+    let (_, fits) = cv in
+    fits
+
+pub calendar_visible_monotone : (b : Bar) (B1 B2 P : ℕ) (ss : List Session)
+    → B1 ≤ B2
+    → CalendarVisible b B1 P ss
+    → CalendarVisible b B2 P ss
+calendar_visible_monotone b B1 B2 P ss le cv =
+    let (visible, fits) = cv in
+    let (closed, available) = visible in
+    ((omega only (closed, le), omega only (available, le)), fits)
+
+pub fits_calendar_shift : (b : Bar) (P : ℕ) (extra : Session)
+    (ss : List Session)
+    → FitsCalendar b P ss
+    → FitsCalendar b P (extra ∷ ss)
+fits_calendar_shift b P extra ss cal =
+    let (i, s, at, fit) = cal in
+    (suc i, s, at, fit)
+
+pub no_sessions_no_fits : (b : Bar) (P : ℕ)
+    → FitsCalendar b P []
+    → ⊥
+no_sessions_no_fits b P cal =
+    let (i, s, at, fit) = cal in
+    absurd at
+
+pub no_sessions_no_calendar_visible : (b : Bar) (B P : ℕ)
+    → CalendarVisible b B P []
+    → ⊥
+no_sessions_no_calendar_visible b B P cv =
+    let (_, cal) = cv in
+    no_sessions_no_fits b P cal
+
+pub calendar_visible_prepend_session : (b : Bar) (B P : ℕ)
+    (extra : Session) (ss : List Session)
+    → CalendarVisible b B P ss
+    → CalendarVisible b B P (extra ∷ ss)
+calendar_visible_prepend_session b B P extra ss cv =
+    let (visible, cal) = cv in
+    (visible, fits_calendar_shift b P extra ss cal)
+
+pub select_on_latest_prepend : (bs : List Bar) (B P : ℕ)
+    (ss : List Session) (extra chosen : Bar)
+    → ¬ CalendarVisible extra B P ss
+    → ((j : ℕ) (other : Bar) → HasAt bs j other
+        → CalendarVisible other B P ss → other.opens ≤ chosen.opens)
+    → (j : ℕ) (other : Bar) → HasAt (extra ∷ bs) j other
+    → CalendarVisible other B P ss
+    → other.opens ≤ chosen.opens
+select_on_latest_prepend bs B P ss extra chosen not_extra latest zero other at cv =
+    absurd (subst (λ x. ¬ CalendarVisible x B P ss) (sym at) not_extra cv)
+select_on_latest_prepend bs B P ss extra chosen not_extra latest (suc j) other at cv =
+    latest j other at cv
+
+pub select_on_nonvisible_ignored : (bs : List Bar) (B P : ℕ)
+    (ss : List Session) (extra chosen : Bar)
+    → ¬ CalendarVisible extra B P ss
+    → SelectsLatestOn bs B P ss chosen
+    → SelectsLatestOn (extra ∷ bs) B P ss chosen
+select_on_nonvisible_ignored bs B P ss extra chosen not_extra sel =
+    let (i, at, cv, latest) = sel in
+    (suc i, at, cv, select_on_latest_prepend bs B P ss extra chosen not_extra latest)
+
+pub no_calendar_visible_not_selects : (bs : List Bar) (B P : ℕ)
+    (ss : List Session) (chosen : Bar)
+    → ((i : ℕ) (b : Bar) → HasAt bs i b → ¬ CalendarVisible b B P ss)
+    → SelectsLatestOn bs B P ss chosen
+    → ⊥
+no_calendar_visible_not_selects bs B P ss chosen none sel =
+    let (i, at, cv, latest) = sel in
+    none i chosen at cv
+
+pub selected_on_visible : (bs : List Bar) (B P : ℕ) (ss : List Session)
+    (chosen : Bar)
+    → SelectsLatestOn bs B P ss chosen
+    → CalendarVisible chosen B P ss
+selected_on_visible bs B P ss chosen sel =
+    let (i, at, cv, latest) = sel in
+    cv
+
+pub selected_on_fits : (bs : List Bar) (B P : ℕ) (ss : List Session)
+    (chosen : Bar)
+    → SelectsLatestOn bs B P ss chosen
+    → FitsCalendar chosen P ss
+selected_on_fits bs B P ss chosen sel =
+    let (_, _, cv, _) = sel in
+    let (_, fits) = cv in
+    fits
+
+pub selected_on_latest : (bs : List Bar) (B P : ℕ) (ss : List Session)
+    (chosen other : Bar) (j : ℕ)
+    → SelectsLatestOn bs B P ss chosen
+    → HasAt bs j other
+    → CalendarVisible other B P ss
+    → other.opens ≤ chosen.opens
+selected_on_latest bs B P ss chosen other j sel at cv =
+    let (i, chosen_at, chosen_cv, latest) = sel in
+    latest j other at cv
+
+pub visible_long_implies_short : (b : Bar) (B P1 P2 : ℕ)
+    → P1 ≤ P2
+    → Visible b B P2
+    → Visible b B P1
+visible_long_implies_short b B P1 P2 le visible =
+    let (closed, available) = visible in
+    (omega only (closed, le), available)
+
+pub selected_period_visible_shorter : (bs : List Bar) (B P1 P2 : ℕ)
+    (c1 c2 : Bar)
+    → P1 ≤ P2
+    → SelectsLatest bs B P1 c1
+    → SelectsLatest bs B P2 c2
+    → Visible c2 B P1
+selected_period_visible_shorter bs B P1 P2 c1 c2 le s1 s2 =
+    let (_, _, visible2, _) = s2 in
+    visible_long_implies_short c2 B P1 P2 le visible2
+
+pub selected_period_monotone_open : (bs : List Bar) (B P1 P2 : ℕ)
+    (c1 c2 : Bar)
+    → P1 ≤ P2
+    → SelectsLatest bs B P1 c1
+    → SelectsLatest bs B P2 c2
+    → c2.opens ≤ c1.opens
+selected_period_monotone_open bs B P1 P2 c1 c2 le s1 s2 =
+    let (i1, at1, visible1, latest1) = s1 in
+    let (i2, at2, visible2, latest2) = s2 in
+    latest1 i2 c2 at2 (visible_long_implies_short c2 B P1 P2 le visible2)
+
+pub select_latest_insert_older_prepend : (bs : List Bar) (B P : ℕ)
+    (extra chosen : Bar)
+    → Visible extra B P
+    → extra.opens ≤ chosen.opens
+    → ((j : ℕ) (other : Bar) → HasAt bs j other → Visible other B P
+        → other.opens ≤ chosen.opens)
+    → (j : ℕ) (other : Bar) → HasAt (extra ∷ bs) j other → Visible other B P
+    → other.opens ≤ chosen.opens
+select_latest_insert_older_prepend bs B P extra chosen extra_visible extra_le latest zero other at visible =
+    subst (λ x. x.opens ≤ chosen.opens) (sym at) extra_le
+select_latest_insert_older_prepend bs B P extra chosen extra_visible extra_le latest (suc j) other at visible =
+    latest j other at visible
+
+pub select_latest_insert_visible_older : (bs : List Bar) (B P : ℕ)
+    (extra chosen : Bar)
+    → SelectsLatest bs B P chosen
+    → Visible extra B P
+    → extra.opens ≤ chosen.opens
+    → SelectsLatest (extra ∷ bs) B P chosen
+select_latest_insert_visible_older bs B P extra chosen sel extra_visible extra_le =
+    let (i, at, visible, latest) = sel in
+    ( suc i
+    , at
+    , visible
+    , select_latest_insert_older_prepend bs B P extra chosen extra_visible
+        extra_le latest
+    )
+
+pub select_latest_insert_newer_prepend : (bs : List Bar) (B P : ℕ)
+    (extra chosen : Bar)
+    → Visible extra B P
+    → chosen.opens ≤ extra.opens
+    → ((j : ℕ) (other : Bar) → HasAt bs j other → Visible other B P
+        → other.opens ≤ chosen.opens)
+    → (j : ℕ) (other : Bar) → HasAt (extra ∷ bs) j other → Visible other B P
+    → other.opens ≤ extra.opens
+select_latest_insert_newer_prepend bs B P extra chosen extra_visible chosen_le latest zero other at visible =
+    subst (λ x. x.opens ≤ extra.opens) (sym at) omega
+select_latest_insert_newer_prepend bs B P extra chosen extra_visible chosen_le latest (suc j) other at visible =
+    let earlier = latest j other at visible in
+    omega only (earlier, chosen_le)
+
+pub select_latest_insert_visible_newer : (bs : List Bar) (B P : ℕ)
+    (extra chosen : Bar)
+    → SelectsLatest bs B P chosen
+    → Visible extra B P
+    → chosen.opens ≤ extra.opens
+    → SelectsLatest (extra ∷ bs) B P extra
+select_latest_insert_visible_newer bs B P extra chosen sel extra_visible chosen_le =
+    let (i, at, visible, latest) = sel in
+    ( zero
+    , refl
+    , extra_visible
+    , select_latest_insert_newer_prepend bs B P extra chosen extra_visible
+        chosen_le latest
+    )
+
+pub selected_unique_open : (bs : List Bar) (B P : ℕ) (c1 c2 : Bar)
+    → SelectsLatest bs B P c1
+    → SelectsLatest bs B P c2
+    → c1.opens ≡ c2.opens
+selected_unique_open bs B P c1 c2 s1 s2 =
+    let (i1, at1, visible1, latest1) = s1 in
+    let (i2, at2, visible2, latest2) = s2 in
+    omega only (latest1 i2 c2 at2 visible2, latest2 i1 c1 at1 visible1)
+
+pub selected_open_preserved_by_visible_older : (bs : List Bar) (B P : ℕ)
+    (extra chosen c2 : Bar)
+    → SelectsLatest bs B P chosen
+    → Visible extra B P
+    → extra.opens ≤ chosen.opens
+    → SelectsLatest (extra ∷ bs) B P c2
+    → c2.opens ≡ chosen.opens
+selected_open_preserved_by_visible_older bs B P extra chosen c2 sel extra_visible extra_le other =
+    let chosen_still = select_latest_insert_visible_older bs B P extra chosen sel
+        extra_visible extra_le in
+    selected_unique_open (extra ∷ bs) B P c2 chosen other chosen_still

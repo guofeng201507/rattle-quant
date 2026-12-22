@@ -1,0 +1,133 @@
+-- Offline order amendments, multi-order account gross risk and a minimal
+-- settlement summary. Scope: mathematical model only (see SPEC_ACCOUNT.md).
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌≤◌, ◌<◌
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+from Rattle.order_ledger.specs use
+    Accepted as OrderAccepted, OrderFill, OrderState, after as orderAfter,
+    cancelAfter, open_remaining, remaining
+
+-- Cancel-replace amendment: replaces quantity, limit price, reference price
+-- and the per-order gross cap while preserving all fills and fees already
+-- recorded. A new quantity must leave positive open quantity, and the cap
+-- must still cover gross notional already executed.
+pub record Amendment : Type 0 where
+  pub new_qty : ℕ
+  pub new_limit_price : ℕ
+  pub new_reference_price : ℕ
+  pub new_max_notional : ℕ
+
+abbrev pub AmendAccepted : (s : OrderState) → (a : Amendment) → Type 0
+AmendAccepted s a =
+    (s.cancelled ≡ false)
+  × (s.filled_qty ≤ s.order_qty)
+  × (s.filled_qty < a.new_qty)
+  × (s.gross ≤ a.new_max_notional)
+
+abbrev pub amendAfter : (s : OrderState) → (a : Amendment) → OrderState
+amendAfter s a = record {
+  order_qty = a.new_qty;
+  buy = s.buy;
+  limit_price = a.new_limit_price;
+  reference_price = a.new_reference_price;
+  filled_qty = s.filled_qty;
+  gross = s.gross;
+  fees = s.fees;
+  reference_notional = s.reference_notional;
+  max_notional = a.new_max_notional;
+  cancelled = s.cancelled;
+}
+
+-- Multi-order account state with an aggregate gross notional cap.
+pub record AccountState : Type 0 where
+  pub orders : List OrderState
+  pub max_account_gross : ℕ
+
+abbrev pub totalGross : List OrderState → ℕ
+totalGross [] = 0
+totalGross (o ∷ os) = o.gross + totalGross os
+
+abbrev pub totalFees : List OrderState → ℕ
+totalFees [] = 0
+totalFees (o ∷ os) = o.fees + totalFees os
+
+abbrev pub totalFilled : List OrderState → ℕ
+totalFilled [] = 0
+totalFilled (o ∷ os) = o.filled_qty + totalFilled os
+
+abbrev pub totalReferenceNotional : List OrderState → ℕ
+totalReferenceNotional [] = 0
+totalReferenceNotional (o ∷ os) = o.reference_notional + totalReferenceNotional os
+
+abbrev pub OrderAt : (os : List OrderState) → (i : ℕ) → (o : OrderState) → Type 0
+OrderAt [] _ _ = ⊥
+OrderAt (x ∷ os) zero o = o ≡ x
+OrderAt (x ∷ os) (suc i) o = OrderAt os i o
+
+abbrev pub replaceAt : List OrderState → ℕ → OrderState → List OrderState
+replaceAt [] _ _ = []
+replaceAt (x ∷ os) zero new = new ∷ os
+replaceAt (x ∷ os) (suc i) new = x ∷ replaceAt os i new
+
+-- The order at `idx` accepts `f` and the aggregate gross after adding the
+-- fill remains within the account cap.
+abbrev pub AccountAccepted : (s : AccountState) → (idx : ℕ) → (o : OrderState)
+    → (f : OrderFill) → Type 0
+AccountAccepted s idx o f =
+    OrderAt s.orders idx o
+  × OrderAccepted o f
+  × (totalGross s.orders + f.gross ≤ s.max_account_gross)
+
+abbrev pub accountAfter : (s : AccountState) → (idx : ℕ) → (o : OrderState)
+    → (f : OrderFill) → AccountState
+accountAfter s idx o f = record {
+  orders = replaceAt s.orders idx (orderAfter o f);
+  max_account_gross = s.max_account_gross;
+}
+
+-- Amendment at an account index. Existing aggregate gross is unchanged by an
+-- amendment, so the account cap remains checked against the same total.
+abbrev pub AccountAmendAccepted : (s : AccountState) → (idx : ℕ) → (o : OrderState)
+    → (a : Amendment) → Type 0
+AccountAmendAccepted s idx o a = OrderAt s.orders idx o × AmendAccepted o a
+
+abbrev pub accountAmendAfter : (s : AccountState) → (idx : ℕ) → (o : OrderState)
+    → (a : Amendment) → AccountState
+accountAmendAfter s idx o a = record {
+  orders = replaceAt s.orders idx (amendAfter o a);
+  max_account_gross = s.max_account_gross;
+}
+
+-- Cancellation at an account index leaves gross and account cap unchanged.
+abbrev pub OrderCancelAccepted : OrderState → Type 0
+OrderCancelAccepted o = (o.cancelled ≡ false) × (o.filled_qty < o.order_qty)
+
+abbrev pub AccountCancelAccepted : (s : AccountState) → (idx : ℕ) → (o : OrderState)
+    → Type 0
+AccountCancelAccepted s idx o = OrderAt s.orders idx o × OrderCancelAccepted o
+
+abbrev pub accountCancelAfter : (s : AccountState) → (idx : ℕ) → (o : OrderState)
+    → AccountState
+accountCancelAfter s idx o = record {
+  orders = replaceAt s.orders idx (cancelAfter o);
+  max_account_gross = s.max_account_gross;
+}
+
+-- Minimal settlement snapshot derived from the order list. It reports totals
+-- only; cash and inventory posting are outside this offline model.
+pub record Settlement : Type 0 where
+  pub filled : ℕ
+  pub gross : ℕ
+  pub fees : ℕ
+  pub reference_notional : ℕ
+
+abbrev pub settle : AccountState → Settlement
+settle s = record {
+  filled = totalFilled s.orders;
+  gross = totalGross s.orders;
+  fees = totalFees s.orders;
+  reference_notional = totalReferenceNotional s.orders;
+}

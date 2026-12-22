@@ -1,0 +1,2 @@
+//! Proof-only crate for offline order amendments and multi-order account state
+//! (see SPEC_ACCOUNT.md).

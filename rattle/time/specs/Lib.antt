@@ -39,3 +39,35 @@ SelectsLatest bs B P chosen =
   × HasAt bs i chosen
   × Visible chosen B P
   × ((j : ℕ) (other : Bar) → HasAt bs j other → Visible other B P → other.opens ≤ chosen.opens)
+
+-- Trading sessions are explicit integer intervals. A bar is eligible only if
+-- its whole interval [opens, opens + period] lies within one session.
+pub record Session : Type 0 where
+  pub start : ℕ
+  pub end : ℕ
+
+abbrev pub FitsSession : (b : Bar) → (P : ℕ) → (s : Session) → Type 0
+FitsSession b P s = (s.start ≤ b.opens) × (b.opens + P ≤ s.end)
+
+abbrev pub SessionAt : (ss : List Session) → (i : ℕ) → (s : Session) → Type 0
+SessionAt [] _ _ = ⊥
+SessionAt (x ∷ ss) zero s = s ≡ x
+SessionAt (x ∷ ss) (suc i) s = SessionAt ss i s
+
+abbrev pub FitsCalendar : (b : Bar) → (P : ℕ) → (ss : List Session) → Type 0
+FitsCalendar b P ss =
+    (i : ℕ) × (s : Session) × SessionAt ss i s × FitsSession b P s
+
+-- Visibility restricted by an explicit session calendar.
+abbrev pub CalendarVisible : (b : Bar) → (B P : ℕ) → (ss : List Session) → Type 0
+CalendarVisible b B P ss = Visible b B P × FitsCalendar b P ss
+
+-- Latest selection among calendar-visible bars.
+abbrev pub SelectsLatestOn : (bs : List Bar) → (B P : ℕ) → (ss : List Session)
+    → (chosen : Bar) → Type 0
+SelectsLatestOn bs B P ss chosen =
+    (i : ℕ)
+  × HasAt bs i chosen
+  × CalendarVisible chosen B P ss
+  × ((j : ℕ) (other : Bar) → HasAt bs j other → CalendarVisible other B P ss
+      → other.opens ≤ chosen.opens)

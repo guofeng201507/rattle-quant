@@ -1,0 +1,276 @@
+-- Multi-order account aggregates, risk cap, other-order preservation and
+-- settlement snapshot properties.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Account ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from Rattle.account_ledger.specs use
+    AccountAccepted, AccountAmendAccepted, AccountCancelAccepted,
+    AccountState, Amendment, OrderAt, Settlement, accountAfter,
+    accountAmendAfter, accountCancelAfter, amendAfter, replaceAt, settle,
+    totalFees, totalFilled, totalGross, totalReferenceNotional
+from Rattle.order_ledger.specs use
+    OrderFill, OrderState, after as orderAfter, cancelAfter, open_remaining
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ap, refl, subst, sym, ◌≡◌
+
+pub order_after_gross : (o : OrderState) (f : OrderFill)
+    → (orderAfter o f).gross ≡ o.gross + f.gross
+order_after_gross o f = refl
+
+pub order_after_fees : (o : OrderState) (f : OrderFill)
+    → (orderAfter o f).fees ≡ o.fees + f.fee
+order_after_fees o f = refl
+
+pub order_after_filled : (o : OrderState) (f : OrderFill)
+    → (orderAfter o f).filled_qty ≡ o.filled_qty + f.qty
+order_after_filled o f = refl
+
+pub order_after_reference_notional : (o : OrderState) (f : OrderFill)
+    → (orderAfter o f).reference_notional
+    ≡ o.reference_notional + o.reference_price * f.qty
+order_after_reference_notional o f = refl
+
+pub amend_after_gross : (o : OrderState) (a : Amendment)
+    → (amendAfter o a).gross ≡ o.gross
+amend_after_gross o a = refl
+
+pub amend_after_fees : (o : OrderState) (a : Amendment)
+    → (amendAfter o a).fees ≡ o.fees
+amend_after_fees o a = refl
+
+pub amend_after_filled : (o : OrderState) (a : Amendment)
+    → (amendAfter o a).filled_qty ≡ o.filled_qty
+amend_after_filled o a = refl
+
+pub amend_after_reference_notional : (o : OrderState) (a : Amendment)
+    → (amendAfter o a).reference_notional ≡ o.reference_notional
+amend_after_reference_notional o a = refl
+
+pub cancel_after_gross : (o : OrderState)
+    → (cancelAfter o).gross ≡ o.gross
+cancel_after_gross o = refl
+
+pub total_gross_replace_at : (os : List OrderState) (i : ℕ) (old new : OrderState)
+    → OrderAt os i old
+    → totalGross (replaceAt os i new) + old.gross ≡ totalGross os + new.gross
+total_gross_replace_at [] i old new at = absurd at
+total_gross_replace_at (x ∷ xs) zero old new at =
+    subst (λ o. totalGross (new ∷ xs) + o.gross ≡ totalGross (x ∷ xs) + new.gross)
+      (sym at)
+      omega
+total_gross_replace_at (x ∷ xs) (suc i) old new at =
+    let ih = total_gross_replace_at xs i old new at in
+    omega only ih
+
+pub total_fees_replace_at : (os : List OrderState) (i : ℕ) (old new : OrderState)
+    → OrderAt os i old
+    → totalFees (replaceAt os i new) + old.fees ≡ totalFees os + new.fees
+total_fees_replace_at [] i old new at = absurd at
+total_fees_replace_at (x ∷ xs) zero old new at =
+    subst (λ o. totalFees (new ∷ xs) + o.fees ≡ totalFees (x ∷ xs) + new.fees)
+      (sym at)
+      omega
+total_fees_replace_at (x ∷ xs) (suc i) old new at =
+    let ih = total_fees_replace_at xs i old new at in
+    omega only ih
+
+pub total_filled_replace_at : (os : List OrderState) (i : ℕ) (old new : OrderState)
+    → OrderAt os i old
+    → totalFilled (replaceAt os i new) + old.filled_qty
+    ≡ totalFilled os + new.filled_qty
+total_filled_replace_at [] i old new at = absurd at
+total_filled_replace_at (x ∷ xs) zero old new at =
+    subst (λ o. totalFilled (new ∷ xs) + o.filled_qty
+        ≡ totalFilled (x ∷ xs) + new.filled_qty)
+      (sym at)
+      omega
+total_filled_replace_at (x ∷ xs) (suc i) old new at =
+    let ih = total_filled_replace_at xs i old new at in
+    omega only ih
+
+pub total_reference_replace_at : (os : List OrderState) (i : ℕ)
+    (old new : OrderState)
+    → OrderAt os i old
+    → totalReferenceNotional (replaceAt os i new) + old.reference_notional
+    ≡ totalReferenceNotional os + new.reference_notional
+total_reference_replace_at [] i old new at = absurd at
+total_reference_replace_at (x ∷ xs) zero old new at =
+    subst (λ o. totalReferenceNotional (new ∷ xs) + o.reference_notional
+        ≡ totalReferenceNotional (x ∷ xs) + new.reference_notional)
+      (sym at)
+      omega
+total_reference_replace_at (x ∷ xs) (suc i) old new at =
+    let ih = total_reference_replace_at xs i old new at in
+    omega only ih
+
+pub replace_at_other : (os : List OrderState) (i j : ℕ) (new o : OrderState)
+    → OrderAt os j o
+    → i ≢ j
+    → OrderAt (replaceAt os i new) j o
+replace_at_other [] i j new o at ne = absurd at
+replace_at_other (x ∷ xs) zero zero new o at ne = absurd (ne refl)
+replace_at_other (x ∷ xs) zero (suc j) new o at ne = at
+replace_at_other (x ∷ xs) (suc i) zero new o at ne = at
+replace_at_other (x ∷ xs) (suc i) (suc j) new o at ne =
+    replace_at_other xs i j new o at (λ same. ne (ap suc same))
+
+pub account_total_gross_after : (s : AccountState) (idx : ℕ) (o : OrderState)
+    (f : OrderFill)
+    → AccountAccepted s idx o f
+    → totalGross (accountAfter s idx o f).orders ≡ totalGross s.orders + f.gross
+account_total_gross_after s idx o f ok =
+    let (at, _, _) = ok in
+    let replace = total_gross_replace_at s.orders idx o (orderAfter o f) at in
+    let after_gross = order_after_gross o f in
+    omega only (replace, after_gross)
+
+pub account_total_fees_after : (s : AccountState) (idx : ℕ) (o : OrderState)
+    (f : OrderFill)
+    → AccountAccepted s idx o f
+    → totalFees (accountAfter s idx o f).orders ≡ totalFees s.orders + f.fee
+account_total_fees_after s idx o f ok =
+    let (at, _, _) = ok in
+    let replace = total_fees_replace_at s.orders idx o (orderAfter o f) at in
+    let after_fees = order_after_fees o f in
+    omega only (replace, after_fees)
+
+pub account_total_filled_after : (s : AccountState) (idx : ℕ) (o : OrderState)
+    (f : OrderFill)
+    → AccountAccepted s idx o f
+    → totalFilled (accountAfter s idx o f).orders
+    ≡ totalFilled s.orders + f.qty
+account_total_filled_after s idx o f ok =
+    let (at, _, _) = ok in
+    let replace = total_filled_replace_at s.orders idx o (orderAfter o f) at in
+    let after_filled = order_after_filled o f in
+    omega only (replace, after_filled)
+
+pub account_total_reference_after : (s : AccountState) (idx : ℕ)
+    (o : OrderState) (f : OrderFill)
+    → AccountAccepted s idx o f
+    → totalReferenceNotional (accountAfter s idx o f).orders
+    ≡ totalReferenceNotional s.orders + o.reference_price * f.qty
+account_total_reference_after s idx o f ok =
+    let (at, _, _) = ok in
+    let replace = total_reference_replace_at s.orders idx o (orderAfter o f) at in
+    let after_reference = order_after_reference_notional o f in
+    omega only (replace, after_reference)
+
+pub account_risk_limit_after : (s : AccountState) (idx : ℕ) (o : OrderState)
+    (f : OrderFill)
+    → AccountAccepted s idx o f
+    → totalGross (accountAfter s idx o f).orders ≤ s.max_account_gross
+account_risk_limit_after s idx o f ok =
+    let (_, _, cap) = ok in
+    let gross_after = account_total_gross_after s idx o f ok in
+    subst (λ x. x ≤ s.max_account_gross) (sym gross_after) cap
+
+pub account_fill_preserves_cap : (s : AccountState) (idx : ℕ)
+    (o : OrderState) (f : OrderFill)
+    → AccountAccepted s idx o f
+    → (accountAfter s idx o f).max_account_gross ≡ s.max_account_gross
+account_fill_preserves_cap s idx o f ok = refl
+
+pub account_other_order_unchanged : (s : AccountState) (idx j : ℕ)
+    (o old : OrderState) (f : OrderFill)
+    → AccountAccepted s idx old f
+    → OrderAt s.orders j o
+    → idx ≢ j
+    → OrderAt (accountAfter s idx old f).orders j o
+account_other_order_unchanged s idx j o old f ok at ne =
+    replace_at_other s.orders idx j (orderAfter old f) o at ne
+
+pub account_amend_total_gross : (s : AccountState) (idx : ℕ) (o : OrderState)
+    (a : Amendment)
+    → AccountAmendAccepted s idx o a
+    → totalGross (accountAmendAfter s idx o a).orders ≡ totalGross s.orders
+account_amend_total_gross s idx o a ok =
+    let (at, _) = ok in
+    let replace = total_gross_replace_at s.orders idx o (amendAfter o a) at in
+    let after_gross = amend_after_gross o a in
+    omega only (replace, after_gross)
+
+pub account_amend_total_fees : (s : AccountState) (idx : ℕ) (o : OrderState)
+    (a : Amendment)
+    → AccountAmendAccepted s idx o a
+    → totalFees (accountAmendAfter s idx o a).orders ≡ totalFees s.orders
+account_amend_total_fees s idx o a ok =
+    let (at, _) = ok in
+    let replace = total_fees_replace_at s.orders idx o (amendAfter o a) at in
+    let after_fees = amend_after_fees o a in
+    omega only (replace, after_fees)
+
+pub account_amend_total_filled : (s : AccountState) (idx : ℕ) (o : OrderState)
+    (a : Amendment)
+    → AccountAmendAccepted s idx o a
+    → totalFilled (accountAmendAfter s idx o a).orders ≡ totalFilled s.orders
+account_amend_total_filled s idx o a ok =
+    let (at, _) = ok in
+    let replace = total_filled_replace_at s.orders idx o (amendAfter o a) at in
+    let after_filled = amend_after_filled o a in
+    omega only (replace, after_filled)
+
+pub account_amend_total_reference : (s : AccountState) (idx : ℕ)
+    (o : OrderState) (a : Amendment)
+    → AccountAmendAccepted s idx o a
+    → totalReferenceNotional (accountAmendAfter s idx o a).orders
+    ≡ totalReferenceNotional s.orders
+account_amend_total_reference s idx o a ok =
+    let (at, _) = ok in
+    let replace = total_reference_replace_at s.orders idx o (amendAfter o a) at in
+    let after_reference = amend_after_reference_notional o a in
+    omega only (replace, after_reference)
+
+pub account_cancel_total_gross : (s : AccountState) (idx : ℕ) (o : OrderState)
+    → AccountCancelAccepted s idx o
+    → totalGross (accountCancelAfter s idx o).orders ≡ totalGross s.orders
+account_cancel_total_gross s idx o ok =
+    let (at, _) = ok in
+    let replace = total_gross_replace_at s.orders idx o (cancelAfter o) at in
+    let after_gross = cancel_after_gross o in
+    omega only (replace, after_gross)
+
+pub account_cancel_closes_order : (s : AccountState) (idx : ℕ) (o : OrderState)
+    → AccountCancelAccepted s idx o
+    → open_remaining (cancelAfter o) ≡ 0
+account_cancel_closes_order s idx o ok = refl
+
+pub settle_gross_after : (s : AccountState) (idx : ℕ) (o : OrderState)
+    (f : OrderFill)
+    → AccountAccepted s idx o f
+    → (settle (accountAfter s idx o f)).gross ≡ (settle s).gross + f.gross
+settle_gross_after s idx o f ok =
+    account_total_gross_after s idx o f ok
+
+pub settle_fees_after : (s : AccountState) (idx : ℕ) (o : OrderState)
+    (f : OrderFill)
+    → AccountAccepted s idx o f
+    → (settle (accountAfter s idx o f)).fees ≡ (settle s).fees + f.fee
+settle_fees_after s idx o f ok =
+    account_total_fees_after s idx o f ok
+
+pub settle_filled_after : (s : AccountState) (idx : ℕ) (o : OrderState)
+    (f : OrderFill)
+    → AccountAccepted s idx o f
+    → (settle (accountAfter s idx o f)).filled ≡ (settle s).filled + f.qty
+settle_filled_after s idx o f ok =
+    account_total_filled_after s idx o f ok
+
+pub settle_reference_notional_after : (s : AccountState) (idx : ℕ)
+    (o : OrderState) (f : OrderFill)
+    → AccountAccepted s idx o f
+    → (settle (accountAfter s idx o f)).reference_notional
+    ≡ (settle s).reference_notional + o.reference_price * f.qty
+settle_reference_notional_after s idx o f ok =
+    account_total_reference_after s idx o f ok
+
+pub settle_gross_preserved_by_amend : (s : AccountState) (idx : ℕ)
+    (o : OrderState) (a : Amendment)
+    → AccountAmendAccepted s idx o a
+    → (settle (accountAmendAfter s idx o a)).gross ≡ (settle s).gross
+settle_gross_preserved_by_amend s idx o a ok =
+    account_amend_total_gross s idx o a ok
