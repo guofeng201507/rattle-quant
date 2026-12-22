@@ -2,7 +2,7 @@
 
 [English](README.md) · [核算规则](SPEC.md) · [成本与已实现盈亏](SPEC_COST.md) · [时间可见性](SPEC_TIME.md) · [执行核算](SPEC_EXEC.md) · [离线订单生命周期](SPEC_ORDER.md) · [基准测试协议](bench/README.md) · [路线图](ROADMAP.md) · [证据与限制](EVIDENCE.md) · [测试样例](vectors.json) · [成本样例](vectors-cost.json) · [执行样例](vectors-exec.json) · [订单样例](vectors-order.json) · [Rattle 原型](rattle/src/lib.rt)
 
-由 [SharkQuant](https://sharkv2.com/) 发起的独立开源研究项目，探索如何用 Rattle 和 AnTT 验证现货成交后的资金与持仓变化。项目与 Anthropic 无隶属关系。
+由 [SharkQuant](https://trade.sharkv2.com/home) 发起的独立开源研究项目，探索如何用 Rattle 和 AnTT 验证现货成交后的资金与持仓变化。项目与 Anthropic 无隶属关系。
 
 假设现金余额已达 64 位无符号整数上限。卖出一单位资产，成交额和手续费各为一，现金应保持不变。先加成交额再扣手续费可能导致中间值溢出。这个例子能检验实现是否错误拒绝了合法成交。
 
