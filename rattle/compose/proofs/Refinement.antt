@@ -1,0 +1,196 @@
+-- Cross-module composition theorems.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Refinement ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.composition.specs use
+    CombinedAccepted, CombinedAllAccepted, CombinedFold, CombinedState,
+    combinedAfter, combinedCancel, execAllAccepted, execFold,
+    ledgerFills, toExecFill, toExecFills, toExecState, toLedgerFill, totalQty
+from Rattle.order_ledger.specs use
+    Accepted as OrderAccepted, AllAccepted as OrderAllAccepted, Fold as orderFold,
+    OrderFill, OrderState, after as orderAfter, cancelAfter, open_remaining,
+    remaining as orderRemaining
+from Rattle.exec_ledger.specs use
+    ExecFill, ExecState, accepted as execAccepted, after as execAfter
+from Rattle.cost_ledger.specs use
+    Accepted as LedgerAccepted, AllAccepted as LedgerAllAccepted,
+    LedgerFill, LedgerState, after as ledgerAfter, Fold as ledgerFold
+from native.List use length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use refl, subst, sym, ◌≡◌
+
+pub order_accepted_refines_exec : (s : OrderState) (f : OrderFill)
+    → OrderAccepted s f
+    → execAccepted (toExecState s) (toExecFill f)
+order_accepted_refines_exec s f ok =
+    let (_, qty_pos, gross_pos, filled_le, fill_le, _, _, gross_lt, _, fees_lt,
+         ref_lt, ref_sum_lt) = ok in
+    ( qty_pos
+    , gross_pos
+    , filled_le
+    , fill_le
+    , gross_lt
+    , fees_lt
+    , ref_lt
+    , ref_sum_lt
+    )
+
+pub order_after_refines_exec_after : (s : OrderState) (f : OrderFill)
+    → toExecState (orderAfter s f) ≡ execAfter (toExecState s) (toExecFill f)
+order_after_refines_exec_after s f = refl
+
+pub order_fold_refines_exec_fold : (s : OrderState) (fs : List OrderFill)
+    → toExecState (orderFold s fs) ≡ execFold (toExecState s) (toExecFills fs)
+order_fold_refines_exec_fold s [] = refl
+order_fold_refines_exec_fold s (f ∷ fs) =
+    let step = order_after_refines_exec_after s f in
+    let tail = order_fold_refines_exec_fold (orderAfter s f) fs in
+    subst (λ st. toExecState (orderFold (orderAfter s f) fs)
+                ≡ execFold st (toExecFills fs)) step tail
+
+pub order_replay_refines_exec : (s : OrderState) (fs : List OrderFill)
+    → OrderAllAccepted s fs
+    → execAllAccepted (toExecState s) (toExecFills fs)
+order_replay_refines_exec s [] all = all
+order_replay_refines_exec s (f ∷ fs) (first, rest) =
+    let step = order_accepted_refines_exec s f first in
+    let after_eq = order_after_refines_exec_after s f in
+    let tail = order_replay_refines_exec (orderAfter s f) fs rest in
+    ( step
+    , subst (λ st. execAllAccepted st (toExecFills fs)) after_eq tail
+    )
+
+
+pub combined_accepted_projects_order : (s : CombinedState) (f : OrderFill)
+    → CombinedAccepted s f
+    → OrderAccepted s.order f
+combined_accepted_projects_order s f ok =
+    let (order_ok, _) = ok in
+    order_ok
+
+pub combined_accepted_projects_ledger : (s : CombinedState) (f : OrderFill)
+    → CombinedAccepted s f
+    → LedgerAccepted s.ledger (toLedgerFill s f)
+combined_accepted_projects_ledger s f ok =
+    let (_, ledger_ok) = ok in
+    ledger_ok
+
+pub combined_accepted_refines_exec : (s : CombinedState) (f : OrderFill)
+    → CombinedAccepted s f
+    → execAccepted (toExecState s.order) (toExecFill f)
+combined_accepted_refines_exec s f ok =
+    let (order_ok, _) = ok in
+    order_accepted_refines_exec s.order f order_ok
+
+pub combined_all_accepted_projects_order : (s : CombinedState) (fs : List OrderFill)
+    → CombinedAllAccepted s fs
+    → OrderAllAccepted s.order fs
+combined_all_accepted_projects_order s [] all = all
+combined_all_accepted_projects_order s (f ∷ fs) all =
+    let (step, rest) = all in
+    let (order_ok, _) = step in
+    (order_ok, combined_all_accepted_projects_order (combinedAfter s f) fs rest)
+
+pub combined_all_accepted_projects_ledger : (s : CombinedState) (fs : List OrderFill)
+    → CombinedAllAccepted s fs
+    → LedgerAllAccepted s.ledger (ledgerFills s fs)
+combined_all_accepted_projects_ledger s [] all = all
+combined_all_accepted_projects_ledger s (f ∷ fs) all =
+    let (step, rest) = all in
+    let (_, ledger_ok) = step in
+    (ledger_ok, combined_all_accepted_projects_ledger (combinedAfter s f) fs rest)
+
+pub combined_fill_sequence : (s : CombinedState) (f : OrderFill)
+    → CombinedAccepted s f
+    → (combinedAfter s f).ledger.last ≡ s.ledger.last + 1
+combined_fill_sequence s f ok =
+    let (_, ledger_ok) = ok in
+    let (seq_ok, _, _, _) = ledger_ok in
+    seq_ok
+
+pub combined_ledger_last : (s : CombinedState) (fs : List OrderFill)
+    → CombinedAllAccepted s fs
+    → (CombinedFold s fs).ledger.last ≡ s.ledger.last + length fs
+combined_ledger_last s [] all = omega
+combined_ledger_last s (f ∷ fs) all =
+    let (step, rest) = all in
+    let (_, ledger_ok) = step in
+    let (seq_ok, _, _, _) = ledger_ok in
+    let later = combined_ledger_last (combinedAfter s f) fs rest in
+    omega only (later, seq_ok)
+
+pub combined_order_filled : (s : CombinedState) (fs : List OrderFill)
+    → CombinedAllAccepted s fs
+    → (CombinedFold s fs).order.filled_qty
+      ≡ s.order.filled_qty + totalQty fs
+combined_order_filled s [] all = omega
+combined_order_filled s (f ∷ fs) all =
+    let (step, rest) = all in
+    let later = combined_order_filled (combinedAfter s f) fs rest in
+    let step_qty : (combinedAfter s f).order.filled_qty
+        ≡ s.order.filled_qty + f.qty = refl in
+    omega only (later, step_qty)
+
+pub combined_replay_remaining : (s : CombinedState) (fs : List OrderFill)
+    → s.order.filled_qty ≤ s.order.order_qty
+    → CombinedAllAccepted s fs
+    → (CombinedFold s fs).order.filled_qty
+        + orderRemaining (CombinedFold s fs).order
+      ≡ (CombinedFold s fs).order.order_qty
+combined_replay_remaining s [] all_baseline all = omega only all_baseline
+combined_replay_remaining s (f ∷ fs) baseline all =
+    let (step, rest) = all in
+    let (order_ok, _) = step in
+    let (_, _, _, _, fill_le, _, _, _, _, _, _, _) = order_ok in
+    let next_baseline : (combinedAfter s f).order.filled_qty
+        ≤ (combinedAfter s f).order.order_qty = omega only fill_le in
+    combined_replay_remaining (combinedAfter s f) fs next_baseline rest
+
+pub combined_replay_risk : (s : CombinedState) (fs : List OrderFill)
+    → s.order.gross ≤ s.order.max_notional
+    → CombinedAllAccepted s fs
+    → (CombinedFold s fs).order.gross ≤ s.order.max_notional
+combined_replay_risk s [] baseline all = baseline
+combined_replay_risk s (f ∷ fs) baseline all =
+    let (step, rest) = all in
+    let (order_ok, _) = step in
+    let (_, _, _, _, _, _, _, _, gross_max, _, _, _) = order_ok in
+    let next_risk : (combinedAfter s f).order.gross
+        ≤ (combinedAfter s f).order.max_notional = omega only gross_max in
+    combined_replay_risk (combinedAfter s f) fs next_risk rest
+
+pub combined_fold_projects_order : (s : CombinedState) (fs : List OrderFill)
+    → (CombinedFold s fs).order ≡ orderFold s.order fs
+combined_fold_projects_order s [] = refl
+combined_fold_projects_order s (f ∷ fs) =
+    combined_fold_projects_order (combinedAfter s f) fs
+
+pub combined_fold_projects_ledger : (s : CombinedState) (fs : List OrderFill)
+    → (CombinedFold s fs).ledger ≡ ledgerFold s.ledger (ledgerFills s fs)
+combined_fold_projects_ledger s [] = refl
+combined_fold_projects_ledger s (f ∷ fs) =
+    combined_fold_projects_ledger (combinedAfter s f) fs
+
+pub combined_replay_refines_exec : (s : CombinedState) (fs : List OrderFill)
+    → CombinedAllAccepted s fs
+    → execAllAccepted (toExecState s.order) (toExecFills fs)
+      × (toExecState (CombinedFold s fs).order
+        ≡ execFold (toExecState s.order) (toExecFills fs))
+combined_replay_refines_exec s fs all =
+    let order_all = combined_all_accepted_projects_order s fs all in
+    let fold_order = combined_fold_projects_order s fs in
+    let fold_exec = order_fold_refines_exec_fold s.order fs in
+    ( order_replay_refines_exec s.order fs order_all
+    , subst (λ x. toExecState x ≡ execFold (toExecState s.order) (toExecFills fs))
+            (sym fold_order) fold_exec
+    )
+
+pub combined_cancel_preserves_ledger : (s : CombinedState)
+    → (combinedCancel s).ledger ≡ s.ledger
+combined_cancel_preserves_ledger s = refl
+
+pub combined_cancel_closes_order : (s : CombinedState)
+    → open_remaining (combinedCancel s).order ≡ 0
+combined_cancel_closes_order s = refl

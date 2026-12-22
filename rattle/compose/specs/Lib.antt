@@ -1,0 +1,97 @@
+-- Cross-module composition model: order fills projected into execution
+-- accounting and paired with the spot cost ledger.
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌≤◌
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+from Rattle.order_ledger.specs use
+    Accepted as OrderAccepted, AllAccepted as OrderAllAccepted, Fold as orderFold,
+    OrderFill, OrderState, after as orderAfter, cancelAfter,
+    remaining as orderRemaining, open_remaining
+from Rattle.exec_ledger.specs use
+    ExecFill, ExecState, accepted as execAccepted, after as execAfter
+from Rattle.cost_ledger.specs use
+    Accepted as LedgerAccepted, AllAccepted as LedgerAllAccepted, Fold as ledgerFold,
+    LedgerFill, LedgerState, after as ledgerAfter
+
+-- The execution-accounting view of an order state.
+abbrev pub toExecState : OrderState → ExecState
+toExecState s = record {
+  order_qty = s.order_qty;
+  buy = s.buy;
+  reference_price = s.reference_price;
+  filled_qty = s.filled_qty;
+  gross = s.gross;
+  fees = s.fees;
+  reference_notional = s.reference_notional;
+}
+
+abbrev pub toExecFill : OrderFill → ExecFill
+toExecFill f = record { qty = f.qty; gross = f.gross; fee = f.fee; }
+
+-- Project a whole order fill list to execution fills.
+abbrev pub toExecFills : List OrderFill → List ExecFill
+toExecFills [] = []
+toExecFills (f ∷ fs) = toExecFill f ∷ toExecFills fs
+
+-- Exec-side replay predicates, kept here because execution accounting only
+-- defines the single-step transition.
+abbrev pub execFold : ExecState → List ExecFill → ExecState
+execFold s [] = s
+execFold s (f ∷ fs) = execFold (execAfter s f) fs
+
+abbrev pub execAllAccepted : ExecState → List ExecFill → Type 0
+execAllAccepted s [] = Unit {0}
+execAllAccepted s (f ∷ fs) = execAccepted s f × execAllAccepted (execAfter s f) fs
+
+-- An order lifecycle coupled to one cost ledger.
+pub record CombinedState : Type 0 where
+  pub order : OrderState
+  pub ledger : LedgerState
+
+-- The ledger fill derived from the order side and the next ledger sequence.
+abbrev pub toLedgerFill : CombinedState → OrderFill → LedgerFill
+toLedgerFill s f = record {
+  seq = s.ledger.last + 1;
+  buy = s.order.buy;
+  qty = f.qty;
+  gross = f.gross;
+  fee = f.fee;
+}
+
+abbrev pub CombinedAccepted : CombinedState → OrderFill → Type 0
+CombinedAccepted s f =
+    OrderAccepted s.order f
+  × LedgerAccepted s.ledger (toLedgerFill s f)
+
+abbrev pub combinedAfter : CombinedState → OrderFill → CombinedState
+combinedAfter s f = record {
+  order = orderAfter s.order f;
+  ledger = ledgerAfter s.ledger (toLedgerFill s f);
+}
+
+abbrev pub CombinedAllAccepted : CombinedState → List OrderFill → Type 0
+CombinedAllAccepted s [] = Unit {0}
+CombinedAllAccepted s (f ∷ fs) =
+    CombinedAccepted s f × CombinedAllAccepted (combinedAfter s f) fs
+
+abbrev pub CombinedFold : CombinedState → List OrderFill → CombinedState
+CombinedFold s [] = s
+CombinedFold s (f ∷ fs) = CombinedFold (combinedAfter s f) fs
+
+-- Ledger fills derived along a combined replay, including sequence numbers.
+abbrev pub ledgerFills : CombinedState → List OrderFill → List LedgerFill
+ledgerFills s [] = []
+ledgerFills s (f ∷ fs) =
+    toLedgerFill s f ∷ ledgerFills (combinedAfter s f) fs
+
+-- Total quantity across an order fill list.
+abbrev pub totalQty : List OrderFill → ℕ
+totalQty [] = 0
+totalQty (f ∷ fs) = f.qty + totalQty fs
+
+-- Cancellation closes the order while leaving the ledger untouched.
+abbrev pub combinedCancel : CombinedState → CombinedState
+combinedCancel s = record { order = cancelAfter s.order; ledger = s.ledger; }

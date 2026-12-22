@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "composition",
+    deps = [
+        "//rattle/cost:cost_ledger",
+        "//rattle/exec:exec_ledger",
+        "//rattle/order:order_ledger",
+        "@rattle//library/std",
+    ],
+)

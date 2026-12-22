@@ -3,15 +3,24 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  reference:
+  node-checks:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['20', '22']
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: ${{ matrix.node-version }}
+      - name: Syntax-check public scripts
+        run: |
+          for file in *.mjs bench/*.mjs; do
+            node --check "$file"
+          done
       - run: node test.mjs
       - run: node example.mjs

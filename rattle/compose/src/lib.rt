@@ -1,0 +1,2 @@
+//! Cross-module composition model connecting the offline order lifecycle,
+//! execution accounting and the spot cost ledger.
