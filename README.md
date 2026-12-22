@@ -2,7 +2,7 @@
 
 **Can a spot ledger reject every invalid fill without rejecting a valid one?**
 
-An open-source research project by [SharkQuant](https://sharkv2.com/) exploring financial accounting with [Rattle and AnTT](https://github.com/anthropics/rattle). Independent of Anthropic.
+An open-source research project by [SharkQuant](https://trade.sharkv2.com/home) exploring financial accounting with [Rattle and AnTT](https://github.com/anthropics/rattle). Independent of Anthropic.
 
 [Ledger contract](SPEC.md) · [Cost and realized P&L](SPEC_COST.md) · [Time visibility](SPEC_TIME.md) · [Execution accounting](SPEC_EXEC.md) · [Offline order lifecycle](SPEC_ORDER.md) · [Benchmark protocol](bench/README.md) · [Roadmap](ROADMAP.md) · [Evidence](EVIDENCE.md) · [Test vectors](vectors.json) · [Cost vectors](vectors-cost.json) · [Execution vectors](vectors-exec.json) · [Order vectors](vectors-order.json) · [Rattle prototype](rattle/src/lib.rt) · [中文](README.zh-CN.md)
 
